@@ -603,10 +603,10 @@
         <input id="f_name" class="span2" placeholder="Product name *" />
         <input id="f_sku" placeholder="SKU / code" />
         <input id="f_category" placeholder="Category" />
-        <input id="f_quantity" class="num" type="number" min="0" placeholder="Quantity *" />
-        <input id="f_price" class="num" type="number" min="0" step="0.01" placeholder="Selling price *" />
-        <input id="f_cost" class="num" type="number" min="0" step="0.01" placeholder="Cost price" />
-        <input id="f_lowStock" class="num" type="number" min="0" placeholder="Low-stock alert" />
+        <input id="f_quantity" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="Quantity *" />
+        <input id="f_price" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Selling price *" />
+        <input id="f_cost" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="Cost price" />
+        <input id="f_lowStock" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="Low-stock alert" />
       </div>
       <div class="addrow">
         <button class="addbtn" id="addBtn">+ Add Product</button>
@@ -1139,9 +1139,13 @@
   async function saveEdit(id) {
     var p = findProduct(id);
     if (!p) return;
-    var qty = Number(document.getElementById("edit_qty_" + id).value);
-    var price = Number(document.getElementById("edit_price_" + id).value);
-    var cost = Number(document.getElementById("edit_cost_" + id).value);
+    var qv = document.getElementById("edit_qty_" + id).value.trim();
+    var pv = document.getElementById("edit_price_" + id).value.trim();
+    var cv = document.getElementById("edit_cost_" + id).value.trim();
+    var qty = qv === "" ? NaN : Number(qv);
+    var price = pv === "" ? NaN : Number(pv);
+    var cost = cv === "" ? NaN : Number(cv);
+    if (!Number.isInteger(qty)) qty = NaN;
     var catEl = document.getElementById("edit_cat_" + id);
     var category = catEl ? (catEl.value.trim() || "Uncategorized") : p.category;
     if (isNaN(qty) || qty < 0 || isNaN(price) || price < 0 || isNaN(cost) || cost < 0) {
@@ -1149,9 +1153,14 @@
     }
     var oldQty = p.quantity, oldPrice = p.price, oldCost = p.cost, oldCat = p.category;
     setSync("busy");
-    var res = await sb.from("products")
-      .update({ quantity: qty, price: price, cost_price: cost, category: category })
-      .eq("id", id);
+    // send only the fields that changed, so a price edit can't overwrite stock sold meanwhile
+    var patch = {};
+    if (qty !== oldQty) patch.quantity = qty;
+    if (price !== oldPrice) patch.price = price;
+    if (cost !== oldCost) patch.cost_price = cost;
+    if (category !== oldCat) patch.category = category;
+    if (!Object.keys(patch).length) { state.editingId = null; setSync("ok"); renderTable(); return; }
+    var res = await sb.from("products").update(patch).eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't save changes."); return; }
     if (qty !== oldQty)
       await logEntry({ type: "adjust", name: p.name,
@@ -1253,6 +1262,7 @@
     } else {
       line.quantity += 1;
     }
+    cartChanged();
     renderPOS();
   }
   function addCustomToCart(name, price) {
@@ -1261,6 +1271,7 @@
       quantity: 1, unitPrice: price, unitCost: 0,
       lineDiscount: 0, isCustom: true
     });
+    cartChanged();
     renderPOS();
   }
   function lineChange(lineId, delta) {
@@ -1269,6 +1280,7 @@
     var next = line.quantity + delta;
     if (next <= 0) {
       state.cart = state.cart.filter(function (c) { return c.lineId !== lineId; });
+      cartChanged();
       renderPOS();
       return;
     }
@@ -1280,10 +1292,12 @@
       }
     }
     line.quantity = next;
+    cartChanged();
     renderPOS();
   }
   function lineRemove(lineId) {
     state.cart = state.cart.filter(function (c) { return c.lineId !== lineId; });
+    cartChanged();
     renderPOS();
   }
   function lineSetDiscount(lineId, amount) {
@@ -1291,7 +1305,24 @@
     if (!line) return;
     var max = line.quantity * line.unitPrice;
     line.lineDiscount = Math.max(0, Math.min(amount, max));
+    cartChanged();
     renderPOS();
+  }
+  /* Called whenever items, quantities or discounts change: payments taken
+     against the old total no longer match, so they are cleared, and
+     discounts are clamped to what is left in the cart. */
+  function cartChanged() {
+    state.cart.forEach(function (l) {
+      var max = l.quantity * l.unitPrice;
+      if ((l.lineDiscount || 0) > max) l.lineDiscount = max;
+    });
+    var sub = cartSubtotal();
+    if ((state.saleDiscount || 0) > sub) state.saleDiscount = +sub.toFixed(2);
+    if (state.payments.length) {
+      state.payments = [];
+      state.payTendered = "";
+      toast("Cart changed \u2014 please enter the payment again");
+    }
   }
   function clearCart() {
     state.cart = [];
@@ -1396,6 +1427,7 @@
     }
     state.completing = false;
     if (btn) btn.disabled = false;
+    state.rangeCache = null;   // a new sale exists: reports must re-read the period
 
     // If this was a held sale, remove the held record (queued sales do it after syncing)
     if (state.heldId) {
@@ -1590,7 +1622,7 @@
     var blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    a.href = url; a.download = "inventory-" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.href = url; a.download = "inventory-" + localYmd(new Date()) + ".csv";
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   }
@@ -1739,7 +1771,7 @@
             '</div>' +
             '</div>';
           if (editing) {
-            html += '<div class="editstack"><input class="editinput" type="number" min="0" id="edit_qty_' +
+            html += '<div class="editstack"><input class="editinput" type="text" inputmode="numeric" autocomplete="off" id="edit_qty_' +
               p.id + '" value="' + p.quantity + '" /></div>';
           } else {
             html += '<div class="qty">' +
@@ -1750,9 +1782,9 @@
           }
           if (editing) {
             html += '<div class="editstack"><span class="editlabel">Sell</span>' +
-              '<input class="editinput" type="number" min="0" step="0.01" id="edit_price_' + p.id +
+              '<input class="editinput" type="text" inputmode="decimal" autocomplete="off" id="edit_price_' + p.id +
               '" value="' + p.price + '" /><span class="editlabel">Cost</span>' +
-              '<input class="editinput" type="number" min="0" step="0.01" id="edit_cost_' + p.id +
+              '<input class="editinput" type="text" inputmode="decimal" autocomplete="off" id="edit_cost_' + p.id +
               '" value="' + p.cost + '" />' +
               '<span class="editlabel">Category</span>' +
               '<input class="editinput" type="text" id="edit_cat_' + p.id +
@@ -1952,7 +1984,7 @@
         // pick the ones >= remaining (plus Exact), keep it tight
         var picks = [quickAmounts[0]];
         for (var qi = 1; qi < quickAmounts.length; qi++) {
-          if (quickAmounts[qi].value >= remaining || quickAmounts[qi].value >= 100) picks.push(quickAmounts[qi]);
+          if (quickAmounts[qi].value >= remaining) picks.push(quickAmounts[qi]);
           if (picks.length >= 5) break;
         }
         picks.forEach(function (q) {
@@ -1995,8 +2027,8 @@
         var ct = document.getElementById("cashTendered");
         var refEl = document.getElementById("payRef");
         var rawAmount = ct ? ct.value : "";
-        if (rawAmount === "" && state.activePayMethod === "cash") {
-          // default to "remaining" for cash if blank
+        if (rawAmount === "") {
+          // blank amount = pay the remaining balance (cash, GCash, Maya, card...)
           rawAmount = remaining.toFixed(2);
         }
         var amt = Number(rawAmount);
@@ -2080,6 +2112,7 @@
     if (input === "" || input === "0") {
       state.saleDiscount = 0;
       state.saleDiscountNote = "";
+      cartChanged();
       renderCart();
       return;
     }
@@ -2098,6 +2131,7 @@
     var note = prompt("Reason / label (optional, e.g. Senior, Promo):", state.saleDiscountNote || "") || "";
     state.saleDiscount = amount;
     state.saleDiscountNote = note.trim();
+    cartChanged();
     renderCart();
   }
 
@@ -2722,6 +2756,16 @@
       if (scanBuffer.length >= SCAN_MIN_LENGTH) {
         var code = scanBuffer;
         scanBuffer = "";
+        // the scanner "typed" the code into the focused box (e.g. Tendered): take it out again
+        if (tag === "input" && t.id !== "f_sku" && t.id !== "searchInput" && t.id !== "posSearch" &&
+            typeof t.value === "string" && t.value.slice(-code.length) === code) {
+          t.value = t.value.slice(0, -code.length);
+          t.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (t.id === "posSearch" && t.value.slice(-code.length) === code) {
+          t.value = t.value.slice(0, -code.length);
+          t.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         // if focus is in a regular text input, let it have the Enter normally
         if (tag === "input" && (t.type === "text" || t.type === "search")) {
           // for our own search boxes, drop the typed scan into them instead
@@ -2819,7 +2863,9 @@
     if (settings.tin)      lines.push('<div class="tr-center">TIN: ' + esc(settings.tin) + '</div>');
     lines.push('<hr class="tr-sep" />');
     lines.push('<div>Date: ' + esc(fmtDateTime(r.timestamp)) + '</div>');
-    lines.push('<div>Ref:  ' + esc(String(r.id).slice(0, 8).toUpperCase()) + '</div>');
+    var ref = String(r.id);
+    ref = ref.indexOf("pending-") === 0 ? "OFF-" + ref.slice(8, 14) : ref.slice(0, 8);
+    lines.push('<div>Ref:  ' + esc(ref.toUpperCase()) + '</div>');
     lines.push('<hr class="tr-sep" />');
 
     r.items.forEach(function (it) {
@@ -3243,12 +3289,12 @@
       var prodOpts = '<option value="">— custom —</option>' +
         state.products.map(function (p) {
           var sel = p.id === l.productId ? " selected" : "";
-          return '<option value="' + p.id + '"' + sel + '>' + esc(p.name) + (p.sku ? ' [' + p.sku + ']' : '') + '</option>';
+          return '<option value="' + p.id + '"' + sel + '>' + esc(p.name) + (p.sku ? ' [' + esc(p.sku) + ']' : '') + '</option>';
         }).join("");
       return '<div class="po-line" data-po-line="' + l.lineId + '">' +
         '<select class="po-line-prod" data-lid="' + l.lineId + '" style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--text);font-size:12px;width:100%">' + prodOpts + '</select>' +
-        '<input class="po-line-qty" type="number" min="1" data-lid="' + l.lineId + '" value="' + Number(l.qty || 1) + '" style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--text);font-family:\'Spline Sans Mono\',monospace;font-size:13px;width:100%" />' +
-        '<input class="po-line-cost" type="number" min="0" step="0.01" data-lid="' + l.lineId + '" value="' + Number(l.cost || 0).toFixed(2) + '" style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--text);font-family:\'Spline Sans Mono\',monospace;font-size:13px;width:100%" />' +
+        '<input class="po-line-qty" type="text" inputmode="numeric" autocomplete="off" data-lid="' + l.lineId + '" value="' + Number(l.qty || 1) + '" style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--text);font-family:\'Spline Sans Mono\',monospace;font-size:13px;width:100%" />' +
+        '<input class="po-line-cost" type="text" inputmode="decimal" autocomplete="off" data-lid="' + l.lineId + '" value="' + Number(l.cost || 0).toFixed(2) + '" style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px;color:var(--text);font-family:\'Spline Sans Mono\',monospace;font-size:13px;width:100%" />' +
         '<div style="font-family:\'Spline Sans Mono\',monospace;font-size:13px;color:var(--accent);text-align:right" data-po-sub="' + l.lineId + '">' + money(sub) + '</div>' +
         '<button class="ibtn" data-po-rm-line="' + l.lineId + '" style="color:var(--bad)">✕</button>' +
         '</div>';
@@ -3547,7 +3593,15 @@
   state.reportsTab = "hourly";
 
   /* ---- date helpers ---- */
-  function dateOnly(iso) { return (iso || "").slice(0, 10); }
+  // YYYY-MM-DD in the device's own time zone (toISOString() is UTC and shifts PH dates by 8 hours)
+  function localYmd(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function dateOnly(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? String(iso).slice(0, 10) : localYmd(d);
+  }
 
   function periodBounds(period, fromStr, toStr) {
     var now = new Date();
@@ -3715,7 +3769,7 @@
 
     var w = window.open("", "_blank", "width=400,height=600");
     if (!w) { toast("Allow pop-ups to print"); return; }
-    w.document.write('<pre style="font-family:monospace;font-size:13px;white-space:pre-wrap;padding:16px">' + lines.join("\n") + '</pre>');
+    w.document.write('<pre style="font-family:monospace;font-size:13px;white-space:pre-wrap;padding:16px">' + esc(lines.join("\n")) + '</pre>');
     w.document.close();
     w.print();
   }
@@ -3735,7 +3789,7 @@
         pm
       ]);
     });
-    downloadCSV("z-report-" + dateOnly(new Date().toISOString()) + ".csv", rows);
+    downloadCSV("z-report-" + localYmd(new Date()) + ".csv", rows);
   }
 
   /* ================================================================
@@ -3917,13 +3971,13 @@
     // default dates: this month
     var now = new Date();
     var y = now.getFullYear(), m = now.getMonth();
-    var mFirst = new Date(y, m, 1).toISOString().slice(0,10);
-    var mLast  = new Date(y, m+1, 0).toISOString().slice(0,10);
+    var mFirst = localYmd(new Date(y, m, 1));
+    var mLast  = localYmd(new Date(y, m+1, 0));
     document.getElementById("csvFrom").value = mFirst;
     document.getElementById("csvTo").value   = mLast;
 
     document.getElementById("csvSetToday").addEventListener("click", function () {
-      var t = now.toISOString().slice(0,10);
+      var t = localYmd(new Date());
       document.getElementById("csvFrom").value = t;
       document.getElementById("csvTo").value   = t;
     });
@@ -4470,7 +4524,7 @@
         '<div class="two-col"><div><div class="field-label">Cashier name</div>' +
         '<input class="inline-field" id="cashStaff" placeholder="e.g. Ana" value="' + esc(last ? last.staff_name : "") + '" /></div>' +
         '<div><div class="field-label">Opening float (₱)</div>' +
-        '<input class="inline-field" id="cashFloat" type="number" min="0" step="0.01" placeholder="0.00" /></div></div>' +
+        '<input class="inline-field" id="cashFloat" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div></div>' +
         '<button class="addbtn" data-cash-act="start">Start shift</button>' +
         '<div class="err" id="cashErr" style="margin-top:8px"></div></div>';
     } else {
@@ -4489,7 +4543,7 @@
         html += '<div class="zr-section"><div style="font-weight:700;margin-bottom:8px">' +
           (view === "in" ? "Paid in — cash added to the drawer" : "Paid out — cash taken from the drawer") + '</div>' +
           '<div class="two-col"><div><div class="field-label">Amount (₱)</div>' +
-          '<input class="inline-field" id="cashMoveAmt" type="number" min="0.01" step="0.01" placeholder="0.00" /></div>' +
+          '<input class="inline-field" id="cashMoveAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>' +
           '<div><div class="field-label">Reason</div>' +
           '<input class="inline-field" id="cashMoveReason" placeholder="' + (view === "in" ? "e.g. extra change from bank" : "e.g. payment-center cash-out, supplier") + '" /></div></div>' +
           '<div style="display:flex;gap:8px"><button class="toolbtn" data-cash-act="cancel">Cancel</button>' +
@@ -4499,7 +4553,7 @@
         html += '<div class="zr-section"><div style="font-weight:700;margin-bottom:4px">Close shift — count the drawer</div>' +
           '<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Count all the cash in the drawer, including the float, and enter the total.</div>' +
           '<div class="two-col"><div><div class="field-label">Counted cash (₱)</div>' +
-          '<input class="inline-field" id="cashCounted" type="number" min="0" step="0.01" placeholder="0.00" /></div>' +
+          '<input class="inline-field" id="cashCounted" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" /></div>' +
           '<div><div class="field-label">Difference</div>' +
           '<div id="cashVarLive" style="padding:10px 0;font-size:15px">—</div></div></div>' +
           '<div class="field-label">Note (optional)</div>' +
@@ -4778,6 +4832,7 @@
       updateQueueBadge();
     }
     if (synced > 0) {
+      state.rangeCache = null;   // synced sales must show in reports
       toast(synced + " offline sale" + (synced > 1 ? "s" : "") + " synced");
       await loadAll();
       if (state.salesLoaded) await loadSales();
