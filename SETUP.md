@@ -1,54 +1,40 @@
-# Inventory Tracker — Setup Guide
+# Inventory Tracker — Setup Guide (multi-store cloud)
 
-This turns your inventory tracker into a cloud-synced app: log in from any device (phone, laptop, tablet) and see the same live inventory everywhere.
+The app is one cloud service that many stores share. You (the operator) run **one** Supabase project and **one** GitHub Pages site. Each customer opens the same web address, creates a login, names their store, and invites their own staff. Every store sees only its own data — the database enforces this, not the app.
 
-You'll use two free services:
+**Who can do what in a store**
 
-- **Supabase** — stores your data and handles login
-- **GitHub Pages** — hosts the app at a web address you can open anywhere
-
-The whole thing takes about 15 minutes and costs nothing for personal use. No coding required — just copying and pasting.
-
----
-
-## Part 1 — Set up Supabase (the database)
-
-**1. Create an account and project**
-
-- Go to [supabase.com](https://supabase.com) and sign up (free).
-- Click **New project**. Give it a name like `inventory`, set a database password (save it somewhere), pick a region near you, and create it.
-- Wait a minute or two for it to finish setting up.
-
-**2. Create the database tables**
-
-- In the left sidebar, click **SQL Editor**, then **New query**.
-- Open the included `schema.sql` file, copy everything in it, and paste it into the editor.
-- Click **Run**. You should see a success message. This creates your `products` and `history` tables, locks them down so only you can see your data, and turns on live sync.
-
-**3. Get your two keys**
-
-- In the left sidebar, go to **Settings** (gear icon) → **API**.
-- You need two values:
-  - **Project URL** — looks like `https://abcdxyz.supabase.co`
-  - **anon public** key (also labeled "publishable") — a long string of characters
-- Keep this tab open; you'll paste these in Part 2.
-
-> The "anon public" key is safe to put in a public web page — it only works alongside the security rules from `schema.sql`, which restrict every account to its own data. Never use the **service_role** key here; that one is secret.
+| Role | Can do |
+|---|---|
+| Owner | Everything, including the team and changing roles |
+| Manager | Products, prices, stock, suppliers, purchase orders, voids, reports; invite cashiers |
+| Cashier | Sell, park/resume sales, open and close cash shifts, paid in/out |
 
 ---
 
-## Part 2 — Get your Supabase keys ready
+## Part A — Update the live database (one time)
 
-You'll paste your project's URL and anon key into the app the first time you open it (via a one-time setup screen). Have these two values handy from your Supabase dashboard:
+Do this once, **before** uploading the new `index.html`.
 
-- **Project URL** — `Settings → API`, looks like `https://abcdxyz.supabase.co`
-- **anon public key** — same screen, a long string starting with `eyJ...`
+1. In Supabase, open the **Inventory Tracker** project → **SQL Editor** → **New query**.
+2. Open `migrations/20261105_multi_store.sql`, copy all of it, paste, click **Run**. It runs as one step: if anything fails, nothing changes. It is also safe to run twice.
+3. What it does to your existing data: creates a store called **My Store** with you as owner and moves every existing product, sale, shift and supplier into it. Nothing is deleted. You can rename the store in the database later (`stores` table) — renaming from the app is a later phase.
 
-No text-editor surgery needed. The keys are stored in your browser the first time you enter them, and persist across every future app update.
+> `schema.sql` is the full database in one file, for building a **new, empty** project (for example a test copy). Don't run it on the live project — use the migration above.
+
+## Part B — Supabase settings that matter now
+
+In the Supabase dashboard of the Inventory Tracker project:
+
+- **Authentication → Sign In / Providers → Email → "Confirm email": ON.** This is required now. Staff join a store by signing up with the email they were invited with; confirmation proves they own that email. With it off, anyone could claim an invite by typing someone else's email.
+- **Authentication → Attack Protection → Leaked password protection: ON** (flagged by Supabase's security check).
+- **Authentication → URL Configuration → Site URL:** your GitHub Pages address, so confirmation emails link back to the app.
+
+The app has the project address and publishable key built in, so customers never paste keys. (Your own devices that still have keys saved keep working; the sign-in screen's "Use a different database (advanced)" link clears them.)
 
 ---
 
-## Part 3 — Put it online with GitHub Pages
+## Part C — Host the app on GitHub Pages
 
 This gives the app a web address so your other devices can reach it.
 
@@ -88,7 +74,7 @@ GitHub Pages serves the page at your bare URL (`yourname.github.io/inventory/`) 
 
 **6. Verify it actually works — do this before moving on**
 
-- Open the live URL in your browser. You should see either the inventory app's login screen or the "Almost there" setup screen (if you forgot Part 2). Both are fine — they mean the deployment is working.
+- Open the live URL in your browser. You should see the app's sign-in screen — that means the deployment is working.
 - If you instead get a **404 page**, the two usual causes are: (a) your file isn't named exactly `index.html` — go back to step 3 and rename it in the repo; or (b) you're typing the URL with the wrong capitalization. GitHub Pages is **case-sensitive**: `yourname.github.io/Inventory/` and `yourname.github.io/inventory/` are different URLs. Copy the URL straight from the Settings → Pages screen and use it exactly.
 - Try the same URL on a second device (phone, another computer) to make sure it loads everywhere. If it loads on one device but 404s on another, check the capitalization first, then try the failing device in a private/incognito window to rule out cache.
 
@@ -96,19 +82,7 @@ Bookmark the URL on every device once it loads cleanly.
 
 ---
 
-## Part 4 — First login
-
-- Open your GitHub Pages URL.
-- The very first time on each device, you'll see a **Welcome** screen asking for your Supabase URL and anon key. Paste them in and click **Save & continue**. (You can later reconfigure them from the link on the sign-in screen.)
-- Click **Create an account**, enter an email and password.
-- Supabase sends a confirmation email by default — click the link in it, then come back and sign in.
-- Add a product on one device, then open the URL on another device, sign in with the same account, and confirm the inventory and sales appear there too.
-
-> **Want to skip the confirmation email?** In Supabase, go to **Authentication → Sign In / Providers → Email** and turn off "Confirm email". Fine for a personal-use app.
-
----
-
-## Part 5 — Install it as an app (one-tap launch)
+## Part D — Install it as an app (one-tap launch)
 
 Once it's hosted, you can install the app so it lives as an icon on your home screen or desktop — tap it and it opens fullscreen, with no browser bar, just like a normal app. It also launches instantly and shows your last-synced data even with no connection.
 
@@ -126,11 +100,11 @@ That's it — the crate icon is now on your home screen or desktop. Open it once
 
 ---
 
-## Part 6 — Keep the project awake (so it's always fast)
+## Part E — Keep the project awake (free plan only)
 
 A free Supabase project pauses itself after 7 days with no database activity. Your data is never lost — a paused project just needs a one-click restore and takes about 30 seconds to wake up — but for daily use it's nicer to avoid the pause entirely. This step adds a small automated task that pings the database once a day.
 
-**1. The heartbeat table is already set up.** The `keep_alive` table was created when you ran `schema.sql` in Part 1. (If you ran an earlier version of that file, just re-run the whole `schema.sql` now — it's safe to run again and won't touch your products.)
+**1. The heartbeat table is already set up.** The `keep_alive` table already exists in the live project (and `schema.sql` creates it for new projects).
 
 **2. Add the workflow file to your repo**
 
@@ -150,11 +124,11 @@ You need to add **two** secrets, one at a time:
 - In the left sidebar, find **Secrets and variables** and click it. A small menu opens underneath — click **Actions**.
 - Click the green **New repository secret** button.
   - In the **Name** field, type exactly: `SUPABASE_URL` (uppercase, with an underscore).
-  - In the **Value** field, paste your Supabase project URL (the same `https://abcdxyz.supabase.co` from Part 2).
+  - In the **Value** field, paste your Supabase project URL (your project URL).
   - Click **Add secret**.
 - You'll be back on the secrets page. Click **New repository secret** again to add the second one.
   - In the **Name** field, type exactly: `SUPABASE_KEY`.
-  - In the **Value** field, paste your anon public key (the long string from Part 2).
+  - In the **Value** field, paste your publishable/anon key.
   - Click **Add secret**.
 
 When you're done, the secrets page will list both names. The values themselves are hidden — that's expected and means it worked.
@@ -170,27 +144,41 @@ From now on it runs by itself every day. The pause timer never reaches zero, so 
 
 ---
 
+## Adding a customer store
+
+Nothing to do on your side. The customer opens the app's web address → **Create account** → confirms the email → signs in → types the store name → **Create store**. They land in an empty store with a "Main drawer" ready.
+
+## Adding staff to a store
+
+Owner (or manager, for cashiers) → **👥 Team** → enter the person's email → pick the role → **Send invite**. The app does not send an email itself; tell the person to open the app's address, create a login **with that exact email**, confirm it, and sign in. The store opens for them automatically. Removing someone keeps all the sales they rang up.
+
+## One login, several stores
+
+A login can own or work in more than one store. The header shows the open store and role; **switch** opens the store list (and "create another store").
+
+---
+
 ## Updating the app later
 
-If you ever want to change the app, edit the file and upload the new `index.html` (and `sw.js` if it changed) to the repo. Pages refreshes within a minute and the installed app updates itself next time you open it. Your data and your stored Supabase keys are untouched — they live in Supabase and your browser, not in the file. **No more re-pasting keys after each update.**
+Edit the file and upload the new `index.html` (and `sw.js` if it changed) to the repo. Pages refreshes within a minute and installed apps update next time they're opened online.
 
-**When an update changes the database** (for example, the POS upgrade added new tables and a `record_sale` function), re-run the latest `schema.sql` in the Supabase SQL Editor first, then upload the new HTML. The schema file is safe to re-run — it only adds anything new and won't touch existing data.
+**When an update changes the database**, run that update's migration file in the SQL Editor first, then upload the new HTML. Older app copies that are still open keep syncing their offline sales through `record_sale_v2` (works for any login in exactly one store) until they reload.
+
+## Before charging customers
+
+- Move the Supabase project to the **Pro plan**: free projects pause after a week of inactivity and have no daily backups — not acceptable for paying stores. On Pro, Part E (keep-alive) is no longer needed.
+- Billing is not built yet. Each store has `plan` and `trial_ends_at` fields ready for it (new stores start a 30-day trial; your migrated store is `active`), but the app does not enforce them yet.
 
 ## Backups
 
-Your data is safely stored in Supabase, but the **Export CSV** button is still there for your own backup copies. Export occasionally and keep the file somewhere safe. **Import CSV** brings those rows back in if you ever need to restore.
-
-## Cost
-
-Supabase's free tier and GitHub Pages are both free and far more than enough for a personal inventory tracker. Supabase pauses a free project after about a week of zero activity — if that happens, just log into the Supabase dashboard once to wake it up.
+The **Export CSV** button (managers/owners) still works for a store's own backup copies.
 
 ---
 
 ## Quick troubleshooting
 
-- **404 / "File not found" on the live URL** — the file in your repo isn't named `index.html`. On GitHub, open the repo, click the file (probably called `inventory-tracker.html`), click the pencil icon to edit, and change the name in the filename box to `index.html`. Commit, wait a minute, and reload.
-- **Works on one device but 404s on another** — almost always browser cache on the device that "works". Try opening the URL in a private/incognito window on the working device — if it 404s there too, fix the rename above. If it still works in incognito, check that you're typing the exact same URL on both devices (capitalization matters: `Inventory` and `inventory` are different to GitHub).
-- **"Almost there" setup screen won't go away** — your `SUPABASE_URL` or `SUPABASE_KEY` is blank or has a typo. Recheck Part 2.
-- **Can't sign in / "Invalid login credentials"** — confirm your email first (Part 4), or double-check the password.
-- **Data doesn't load** — make sure you ran `schema.sql` successfully (Part 1, step 2).
-- **Changes don't sync live between devices** — the `schema.sql` file already enables this; re-run it if you skipped that step. A page refresh always pulls the latest either way.
+- **404 on the live URL** — the file in your repo isn't named exactly `index.html`, or the URL's capitalization differs (GitHub Pages is case-sensitive).
+- **"No connection" on the store screen** — the device can't reach Supabase. Fix the connection and tap *check for invites*. (A device that opened a store before can still sell offline.)
+- **Staff member sees "Set up your store" instead of your store** — they signed up with a different email than the invite, or haven't confirmed it yet. Check **👥 Team → Invited**; re-invite the exact email they used.
+- **Cashier can't see a button** — that's by design; Team, Suppliers, Restock, Reports, Dashboard, Import/Export and stock editing are for owners and managers.
+- **"Sale failed: Not enough stock"** — the server refused to oversell (another till sold the last one). Offline sales are never refused for stock; they're flagged `needs_review` instead.

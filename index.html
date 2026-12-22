@@ -478,6 +478,27 @@
   .rtab { background:var(--panel2); border:1px solid var(--line); border-radius:8px;
     padding:6px 14px; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
   .rtab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+/* ---- Phase F: stores & roles ---- */
+body.role-cashier .mgr-only,
+body.role-cashier [data-act="edit"], body.role-cashier [data-act="remove"],
+body.role-cashier [data-act="inc"],  body.role-cashier [data-act="dec"],
+body.role-cashier [data-act="changecat"], body.role-cashier [data-void-sale] { display: none !important; }
+body:not(.role-owner) .owner-only { display: none !important; }
+.store-pill { font-size: 12px; color: var(--muted); }
+.store-pill strong { color: var(--text); }
+.store-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 6px; text-align: left; }
+.store-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.store-item:hover { border-color: var(--accent); }
+.store-item .role { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.team-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+.team-row .who { min-width: 0; overflow-wrap: anywhere; }
+.team-row .meta { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.team-input { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 11px 13px; color: var(--text); font-size: 14px; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -528,13 +549,37 @@
   </div>
 </div>
 
+<!-- ============ STORE PICKER / CREATE ============ -->
+<div class="wrap center-screen hidden" id="storeScreen">
+  <div class="auth-card">
+    <div class="logo">🏪</div>
+    <h1 id="storeTitle">Your store</h1>
+    <p class="sub" id="storeSub">Pick a store to open.</p>
+    <div class="store-list" id="storeList"></div>
+    <div id="storeCreateBox">
+      <div class="field-label">New store name</div>
+      <input id="newStoreName" placeholder="e.g. Aling Nena Sari-Sari" maxlength="80" />
+      <div class="auth-msg" id="storeMsg"></div>
+      <button class="primary" id="createStoreBtn">Create store</button>
+    </div>
+    <div class="setup-list" style="margin-top:16px">
+      Joining someone else's store? Ask the owner to invite <strong id="storeEmail"></strong> from
+      <em>👥 Team</em>, confirm your email, then tap <a id="storeRecheck" style="cursor:pointer;text-decoration:underline">check for invites</a>.
+    </div>
+    <div class="setup-list" style="margin-top:10px;text-align:center">
+      <a id="storeSignOut" style="color:var(--muted);cursor:pointer;text-decoration:underline">Sign out</a>
+    </div>
+  </div>
+</div>
+
 <!-- ============ MAIN APP ============ -->
 <div class="wrap hidden" id="appScreen">
   <div class="head">
     <div class="logo-sm">📦</div>
     <div class="grow">
       <h1>Inventory &amp; POS</h1>
-      <p>Sell, track stock, see profit — synced across devices</p>
+      <p class="store-pill"><strong id="storeName">—</strong> · <span id="storeRole"></span>
+        <a id="switchStoreLink" style="cursor:pointer;text-decoration:underline;margin-left:6px">switch</a></p>
     </div>
     <div class="toolbtns">
       <span class="useremail" id="userEmail"></span>
@@ -542,8 +587,9 @@
         <span class="sd"></span><span id="scannerLabel">Scanner ready</span>
       </span>
       <button class="toolbtn hidden" id="installBtn">⬇ Install</button>
-      <button class="toolbtn" id="suppliersBtn">🏭 Suppliers</button>
-      <button class="toolbtn" id="restockBtn">📋 Restock</button>
+      <button class="toolbtn mgr-only" id="teamBtn">👥 Team</button>
+      <button class="toolbtn mgr-only" id="suppliersBtn">🏭 Suppliers</button>
+      <button class="toolbtn mgr-only" id="restockBtn">📋 Restock</button>
       <button class="toolbtn" id="heldBtn" style="position:relative">⏸ Held
         <span id="heldCount" class="hidden" style="position:absolute;top:-6px;right:-6px;background:var(--warn);color:#1a1714;font-size:10px;font-weight:800;border-radius:10px;padding:1px 6px;min-width:18px;text-align:center">0</span>
       </button>
@@ -551,11 +597,11 @@
       <button class="toolbtn" id="salesBtn">🧾 Sales</button>
       <button class="toolbtn" id="cashBtn">💵 Cash</button>
       <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
-      <button class="toolbtn" id="reportsBtn">📈 Reports</button>
-      <button class="toolbtn" id="dashboardBtn">📊 Dashboard</button>
+      <button class="toolbtn mgr-only" id="reportsBtn">📈 Reports</button>
+      <button class="toolbtn mgr-only" id="dashboardBtn">📊 Dashboard</button>
       <button class="toolbtn" id="historyBtn">🕓 History</button>
-      <button class="toolbtn" id="exportBtn">⬇ Export</button>
-      <button class="toolbtn" id="importBtn">⬆ Import</button>
+      <button class="toolbtn mgr-only" id="exportBtn">⬇ Export</button>
+      <button class="toolbtn mgr-only" id="importBtn">⬆ Import</button>
       <button class="toolbtn" id="signOutBtn">Sign out</button>
       <input type="file" id="importFile" accept=".csv" class="hidden" />
     </div>
@@ -597,7 +643,7 @@
   <div id="inventoryView" class="hidden">
     <div class="stats" id="stats"></div>
 
-    <div class="card">
+    <div class="card mgr-only">
       <h2>ADD A PRODUCT</h2>
       <div class="formgrid">
         <input id="f_name" class="span2" placeholder="Product name *" />
@@ -695,6 +741,13 @@
 </div>
 
 <!-- Settings modal -->
+<div class="overlay hidden" id="teamOverlay">
+  <div class="modal">
+    <div class="mhead"><span style="font-size:18px">👥</span><span class="mtitle">Team</span><span class="x" id="teamClose">✕</span></div>
+    <div class="mbody padded" id="teamBody"></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="settingsOverlay">
   <div class="modal">
     <div class="mhead">
@@ -890,9 +943,19 @@
 
   /* ---------- config (localStorage) ---------- */
   var CFG_KEY = "inv.cfg.v1";
+  /* Built-in cloud: every customer uses this one project. The publishable key is
+     public by design; row-level security on the server is what protects data.
+     A key pair saved on the device (setup screen) still overrides it — that is
+     how a test project is used. */
+  var BUILTIN_CFG = {
+    url: "https://wsgjlxvvigyphdrgotop.supabase.co",
+    key: "sb_publishable_i6Nyik-bNZdyljM1E2t2xQ_LBduKrrz"
+  };
   function loadCfg() {
-    try { return JSON.parse(localStorage.getItem(CFG_KEY) || "null"); }
-    catch (e) { return null; }
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch (e) {}
+    if (c && c.url && c.key) return c;
+    return BUILTIN_CFG.url && BUILTIN_CFG.key ? BUILTIN_CFG : null;
   }
   function saveCfg(cfg) {
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
@@ -904,6 +967,36 @@
   var HISTORY_CAP = 250;
   var sb = null;
   var user = null;
+  var store = null;      // { id, name, role, settings } — the store this device is working in
+  var myStores = [];     // every store this login belongs to
+  var storesOffline = false;  // couldn't reach the server while loading the store list
+  function isManager() { return !!store && (store.role === "owner" || store.role === "manager"); }
+
+  /* Every store-owned table is scoped here, in one place: reads/updates/deletes
+     are filtered to the open store and inserts are stamped with its id. The
+     server enforces the same rule with row-level security. */
+  var STORE_TABLES = { products:1, history:1, sales:1, sale_items:1, payments:1, held_sales:1,
+    suppliers:1, purchase_orders:1, purchase_order_items:1, cash_drawers:1, cash_shifts:1, cash_movements:1 };
+  function stampStore(v) {
+    function one(r) { return Object.assign({ store_id: store.id }, r); }
+    return Array.isArray(v) ? v.map(one) : one(v);
+  }
+  function scopeClient(client) {
+    var rawFrom = client.from.bind(client);
+    client.from = function (table) {
+      var q = rawFrom(table);
+      if (!STORE_TABLES[table]) return q;
+      var sel = q.select, ins = q.insert, ups = q.upsert, upd = q.update, del = q.delete;
+      function need() { if (!store) throw new Error("No store selected"); }
+      q.select = function () { need(); return sel.apply(q, arguments).eq("store_id", store.id); };
+      q.insert = function (v, o) { need(); return ins.call(q, stampStore(v), o); };
+      q.upsert = function (v, o) { need(); return ups.call(q, stampStore(v), o); };
+      q.update = function (v, o) { need(); return upd.call(q, v, o).eq("store_id", store.id); };
+      q.delete = function (o) { need(); return del.call(q, o).eq("store_id", store.id); };
+      return q;
+    };
+    return client;
+  }
   var state = {
     products: [], history: [], collapsed: {}, query: "", posQuery: "",
     editingId: null, dashboardPeriod: "this-month",
@@ -925,7 +1018,7 @@
   };
 
   function show(id) {
-    ["setupScreen", "authScreen", "appScreen"].forEach(function (s) {
+    ["setupScreen", "authScreen", "storeScreen", "appScreen"].forEach(function (s) {
       document.getElementById(s).classList.toggle("hidden", s !== id);
     });
   }
@@ -1123,13 +1216,11 @@
     p.quantity = next;
     renderTable(); renderStats();
     setSync("busy");
-    var res = await sb.from("products").update({ quantity: next }).eq("id", id);
-    if (res.error) { setSync("off"); toast("Couldn't sync change."); await loadAll(); return; }
-    await logEntry({
-      type: "adjust", name: p.name,
-      detail: "Qty " + oldQty + " \u2192 " + next, delta: actualDelta,
-      price_snapshot: p.price, cost_snapshot: p.cost
-    });
+    // sent as a change (+1 / -1), so two devices adjusting at once can't overwrite each other
+    var res = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: actualDelta });
+    if (res.error) { setSync("off"); toast("Couldn't sync change: " + res.error.message); await loadAll(); return; }
+    p.quantity = res.data;
+    renderTable(); renderStats();
     setSync("ok");
   }
 
@@ -1150,13 +1241,14 @@
     var oldQty = p.quantity, oldPrice = p.price, oldCost = p.cost, oldCat = p.category;
     setSync("busy");
     var res = await sb.from("products")
-      .update({ quantity: qty, price: price, cost_price: cost, category: category })
+      .update({ price: price, cost_price: cost, category: category })
       .eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't save changes."); return; }
-    if (qty !== oldQty)
-      await logEntry({ type: "adjust", name: p.name,
-        detail: "Qty " + oldQty + " \u2192 " + qty, delta: qty - oldQty,
-        price_snapshot: price, cost_snapshot: cost });
+    if (qty !== oldQty) {
+      var adj = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: qty - oldQty,
+        p_detail: "Qty " + oldQty + " \u2192 " + qty });
+      if (adj.error) toast("Price saved, but stock change failed: " + adj.error.message);
+    }
     if (price !== oldPrice)
       await logEntry({ type: "edit", name: p.name,
         detail: "Price " + money(oldPrice) + " \u2192 " + money(price) });
@@ -1364,7 +1456,7 @@
     // Every sale carries a unique key made here. If the connection drops at any
     // point the same key is re-sent, so the database can never record it twice.
     var entry = {
-      key: newSaleKey(), items: items, payments: payments,
+      key: newSaleKey(), storeId: store.id, items: items, payments: payments,
       discount: +(state.saleDiscount || 0).toFixed(2),
       discountNote: state.saleDiscountNote || "",
       soldAt: new Date().toISOString(),
@@ -2398,13 +2490,15 @@
   }
 
   /* ---------- realtime ---------- */
+  var realtimeChannel = null;
   function subscribeRealtime() {
-    sb.channel("inv-" + user.id)
+    if (realtimeChannel) { try { sb.removeChannel(realtimeChannel); } catch (e) {} }
+    realtimeChannel = sb.channel("inv-" + store.id)
       .on("postgres_changes",
-          { event: "*", schema: "public", table: "products", filter: "user_id=eq." + user.id },
+          { event: "*", schema: "public", table: "products", filter: "store_id=eq." + store.id },
           function () { loadAll(); })
       .on("postgres_changes",
-          { event: "*", schema: "public", table: "held_sales", filter: "user_id=eq." + user.id },
+          { event: "*", schema: "public", table: "held_sales", filter: "store_id=eq." + store.id },
           function () {
             sb.from("held_sales").select("*").order("created_at", { ascending: false })
               .then(function (r) {
@@ -2419,7 +2513,7 @@
   function renderAuthMode() {
     document.getElementById("authTitle").textContent = authMode === "in" ? "Sign in" : "Create account";
     document.getElementById("authSub").textContent = authMode === "in"
-      ? "Welcome back to your inventory." : "Start tracking your stock in the cloud.";
+      ? "Welcome back to your store." : "Create a login. You'll name your store next — or join one you were invited to.";
     document.getElementById("authBtn").textContent = authMode === "in" ? "Sign in" : "Create account";
     document.getElementById("authToggle").innerHTML = authMode === "in"
       ? 'New here? <a id="authSwitch">Create an account</a>'
@@ -2458,10 +2552,176 @@
   async function onSignedIn(session) {
     user = session.user;
     document.getElementById("userEmail").textContent = user.email;
+    await chooseStore();
+  }
+
+  /* ---------- stores ---------- */
+  function lastStoreKey() { return "inv.store.v1." + user.id; }
+  async function loadMyStores() {
+    try { await sb.rpc("accept_invites"); } catch (e) {}           // join stores that invited this email
+    var r = await sb.from("store_members").select("role, stores(id, name, settings, plan)")
+      .eq("user_id", user.id);
+    if (r.error) {
+      // offline: reopen the last store this device used
+      var cached = null;
+      try { cached = JSON.parse(localStorage.getItem(lastStoreKey() + ".cache") || "null"); } catch (e) {}
+      myStores = cached || [];
+      storesOffline = true;
+      return false;
+    }
+    storesOffline = false;
+    myStores = (r.data || []).filter(function (m) { return m.stores; }).map(function (m) {
+      return { id: m.stores.id, name: m.stores.name, role: m.role, settings: m.stores.settings || {}, plan: m.stores.plan };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    try { localStorage.setItem(lastStoreKey() + ".cache", JSON.stringify(myStores)); } catch (e) {}
+    return true;
+  }
+  async function chooseStore(forcePicker) {
+    await loadMyStores();
+    var last = null;
+    try { last = localStorage.getItem(lastStoreKey()); } catch (e) {}
+    var pick = myStores.find(function (s) { return s.id === last; }) || (myStores.length === 1 ? myStores[0] : null);
+    if (pick && !forcePicker) return openStore(pick);
+    renderStoreScreen();
+    show("storeScreen");
+  }
+  function renderStoreScreen() {
+    document.getElementById("storeEmail").textContent = user.email;
+    document.getElementById("storeMsg").textContent = "";
+    var list = document.getElementById("storeList");
+    // never offer "create a store" when we simply couldn't reach the server —
+    // an existing owner would end up with a second, empty store
+    document.getElementById("storeCreateBox").style.display = storesOffline ? "none" : "";
+    if (storesOffline && !myStores.length) {
+      document.getElementById("storeTitle").textContent = "No connection";
+      document.getElementById("storeSub").textContent = "Couldn't load your stores. Check the internet connection, then tap check for invites below to try again.";
+      list.innerHTML = "";
+      return;
+    }
+    if (myStores.length) {
+      document.getElementById("storeTitle").textContent = "Your stores";
+      document.getElementById("storeSub").textContent = "Pick a store to open, or create another.";
+      list.innerHTML = myStores.map(function (s) {
+        return '<button class="store-item" data-store="' + esc(s.id) + '"><span>' + esc(s.name) + '</span>' +
+          '<span class="role">' + esc(s.role) + '</span></button>';
+      }).join("");
+    } else {
+      document.getElementById("storeTitle").textContent = "Set up your store";
+      document.getElementById("storeSub").textContent = "Name your shop to get started. You can invite your staff after.";
+      list.innerHTML = "";
+    }
+  }
+  async function openStore(s) {
+    store = s;
+    try { localStorage.setItem(lastStoreKey(), s.id); } catch (e) {}
+    document.body.classList.remove("role-owner", "role-manager", "role-cashier");
+    document.body.classList.add("role-" + s.role);
+    document.getElementById("storeName").textContent = s.name;
+    document.getElementById("storeRole").textContent = s.role;
+    document.getElementById("switchStoreLink").style.display = "";
+    settings = loadSettings();
+    // switching stores: forget the previous store's data
+    state.products = []; state.history = []; state.held = []; state.sales = []; state.salesLoaded = false;
+    state.rangeCache = null; state.cart = []; state.payments = []; state.heldId = null;
+    state.drawers = []; state.shifts = []; state.cashLoaded = false; state.activeDrawerId = null;
+    state.suppliers = []; state.purchaseOrders = [];
+    try { state.activeDrawerId = localStorage.getItem("inv.drawer." + s.id) || null; } catch (e) {}
     show("appScreen");
     setView(state.view);
     subscribeRealtime();
     await loadAll();
+  }
+  async function createStoreFromForm() {
+    var name = document.getElementById("newStoreName").value.trim();
+    var msg = document.getElementById("storeMsg");
+    if (!name) { msg.textContent = "Enter a store name."; msg.className = "auth-msg err"; return; }
+    var btn = document.getElementById("createStoreBtn"); btn.disabled = true;
+    var r = await sb.rpc("create_store", { p_name: name });
+    btn.disabled = false;
+    if (r.error) { msg.textContent = r.error.message; msg.className = "auth-msg err"; return; }
+    document.getElementById("newStoreName").value = "";
+    await loadMyStores();
+    var s = myStores.find(function (x) { return x.id === r.data; });
+    if (s) openStore(s); else renderStoreScreen();
+  }
+
+  /* ---------- team (owner / manager) ---------- */
+  async function openTeam() {
+    document.getElementById("teamOverlay").classList.remove("hidden");
+    await renderTeam();
+  }
+  async function renderTeam() {
+    var body = document.getElementById("teamBody");
+    body.innerHTML = '<div class="empty" style="padding:24px">Loading…</div>';
+    var m = await sb.rpc("list_members", { p_store: store.id });
+    var inv = await sb.from("store_invites").select("*").eq("store_id", store.id)
+      .is("accepted_at", null).order("created_at", { ascending: false });
+    if (m.error) { body.innerHTML = '<div class="empty">Couldn\'t load the team: ' + esc(m.error.message) + '</div>'; return; }
+    var owner = store.role === "owner";
+    var html = '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Members</div>';
+    html += (m.data || []).map(function (u) {
+      var me = u.user_id === user.id;
+      var canRemove = !me && u.role !== "owner" && (owner || u.role === "cashier");
+      var roleCtl = owner && !me && u.role !== "owner"
+        ? '<select data-team-role="' + esc(u.user_id) + '" class="toolbtn" style="font-size:12px;padding:5px 8px">' +
+            ['manager','cashier'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + r + '</option>'; }).join("") +
+          '</select>'
+        : '<span class="meta">' + esc(u.role) + '</span>';
+      return '<div class="team-row"><div class="who">' + esc(u.email) + (me ? ' <span class="meta">(you)</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center">' + roleCtl +
+        (canRemove ? '<button class="toolbtn" data-team-remove="' + esc(u.user_id) + '" style="font-size:12px;padding:5px 10px;color:var(--bad)">Remove</button>' : '') +
+        '</div></div>';
+    }).join("");
+    var pending = (inv.data || []);
+    if (pending.length) {
+      html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px">Invited — not joined yet</div>';
+      html += pending.map(function (i) {
+        return '<div class="team-row"><div class="who">' + esc(i.email) + ' <span class="meta">' + esc(i.role) + '</span></div>' +
+          '<button class="toolbtn" data-team-cancel="' + esc(i.id) + '" style="font-size:12px;padding:5px 10px">Cancel invite</button></div>';
+      }).join("");
+    }
+    html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px;margin-bottom:8px">Invite someone</div>' +
+      '<input class="team-input" id="inviteEmail" type="email" placeholder="their@email.com" style="margin-bottom:8px" />' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<select id="inviteRole" class="team-input" style="flex:1;min-width:140px">' +
+          '<option value="cashier">Cashier — sells, opens/closes shifts</option>' +
+          (owner ? '<option value="manager">Manager — also stock, prices, voids, reports</option>' : '') +
+        '</select>' +
+        '<button class="addbtn" id="inviteSend">Send invite</button></div>' +
+      '<div class="err" id="inviteErr" style="margin-top:8px"></div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div>';
+    body.innerHTML = html;
+  }
+  async function teamClick(e) {
+    var b;
+    if (e.target.id === "inviteSend") {
+      var email = document.getElementById("inviteEmail").value.trim();
+      var role = document.getElementById("inviteRole").value;
+      var err = document.getElementById("inviteErr");
+      if (!email) { err.textContent = "Enter an email."; return; }
+      var r = await sb.rpc("invite_member", { p_store: store.id, p_email: email, p_role: role });
+      if (r.error) { err.textContent = r.error.message; return; }
+      toast("Invite saved for " + email);
+      return renderTeam();
+    }
+    if ((b = e.target.closest("[data-team-remove]"))) {
+      if (!confirm("Remove this person from " + store.name + "? Their past sales stay in your records.")) return;
+      var r2 = await sb.rpc("remove_member", { p_store: store.id, p_user: b.getAttribute("data-team-remove") });
+      if (r2.error) toast(r2.error.message);
+      return renderTeam();
+    }
+    if ((b = e.target.closest("[data-team-cancel]"))) {
+      var r3 = await sb.rpc("cancel_invite", { p_invite: b.getAttribute("data-team-cancel") });
+      if (r3.error) toast(r3.error.message);
+      return renderTeam();
+    }
+  }
+  async function teamChange(e) {
+    var uid = e.target.getAttribute("data-team-role");
+    if (!uid) return;
+    var r = await sb.rpc("set_member_role", { p_store: store.id, p_user: uid, p_role: e.target.value });
+    if (r.error) toast(r.error.message); else toast("Role updated");
+    renderTeam();
   }
 
   /* ---------- events ---------- */
@@ -2622,6 +2882,29 @@
     document.getElementById("signOutBtn").addEventListener("click", async function () {
       await sb.auth.signOut(); location.reload();
     });
+    // stores
+    document.getElementById("createStoreBtn").addEventListener("click", createStoreFromForm);
+    document.getElementById("newStoreName").addEventListener("keydown", function (e) { if (e.key === "Enter") createStoreFromForm(); });
+    document.getElementById("storeList").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-store]"); if (!b) return;
+      var s = myStores.find(function (x) { return x.id === b.getAttribute("data-store"); });
+      if (s) openStore(s);
+    });
+    document.getElementById("storeRecheck").addEventListener("click", async function () {
+      await loadMyStores();
+      if (myStores.length === 1 && !store) return openStore(myStores[0]);
+      renderStoreScreen(); toast(myStores.length ? "Stores updated" : "No invites found for " + user.email);
+    });
+    document.getElementById("storeSignOut").addEventListener("click", async function () { await sb.auth.signOut(); location.reload(); });
+    document.getElementById("switchStoreLink").addEventListener("click", function () {
+      if (state.cart.length && !confirm("Leave this store? The current cart will be cleared.")) return;
+      chooseStore(true);
+    });
+    document.getElementById("teamBtn").addEventListener("click", openTeam);
+    document.getElementById("teamClose").addEventListener("click", function () { document.getElementById("teamOverlay").classList.add("hidden"); });
+    document.getElementById("teamOverlay").addEventListener("click", function (e) { if (e.target.id === "teamOverlay") e.target.classList.add("hidden"); });
+    document.getElementById("teamBody").addEventListener("click", teamClick);
+    document.getElementById("teamBody").addEventListener("change", teamChange);
     // auth
     document.getElementById("authBtn").addEventListener("click", doAuth);
     document.getElementById("authPassword").addEventListener("keydown", function (e) {
@@ -2678,7 +2961,7 @@
 
   /* ---------- shop settings (localStorage) ---------- */
   var SETTINGS_KEY = "inv.settings.v1";
-  function loadSettings() {
+  var loadSettings = function () {
     try {
       return Object.assign({
         shopName: "", addr1: "", addr2: "", tin: "", footer: "Thank you!",
@@ -2689,8 +2972,24 @@
         autoPrint: true, openDrawer: false };
     }
   }
+  var HEADER_FIELDS = ["shopName", "addr1", "addr2", "tin", "footer"];
+  var _loadDeviceSettings = loadSettings;
+  loadSettings = function () {
+    var s = _loadDeviceSettings();
+    var shared = (store && store.settings) || {};
+    HEADER_FIELDS.forEach(function (k) { if (shared[k] != null) s[k] = shared[k]; });
+    if (!s.shopName && store) s.shopName = store.name;
+    return s;
+  };
   function saveSettings(s) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    if (!store || !isManager()) return;
+    var shared = Object.assign({}, store.settings || {});
+    HEADER_FIELDS.forEach(function (k) { shared[k] = s[k]; });
+    store.settings = shared;
+    sb.from("stores").update({ settings: shared }).eq("id", store.id).then(function (r) {
+      if (r.error) toast("Receipt header saved on this device only: " + r.error.message);
+    });
   }
   var settings = loadSettings();
 
@@ -2940,13 +3239,14 @@
       show("setupScreen"); return;
     }
     try {
-      sb = window.supabase.createClient(cfg.url, cfg.key);
+      sb = scopeClient(window.supabase.createClient(cfg.url, cfg.key));
     } catch (e) {
       show("setupScreen");
       document.getElementById("cfgMsg").textContent = "Invalid keys — try again.";
       return;
     }
     renderAuthMode();
+    if (cfg === BUILTIN_CFG) document.getElementById("resetCfgLink").textContent = "Use a different database (advanced)";
     var sess = await sb.auth.getSession();
     if (sess.data.session) {
       await onSignedIn(sess.data.session);
@@ -3423,33 +3723,11 @@
     if (!confirm(msg)) return;
 
     setSync("busy");
-    // increment stock for each product line and log history
+    // all lines + the PO status change in one server transaction: all or nothing,
+    // and receiving the same PO twice is refused
     var errors = [];
-    for (var i = 0; i < inventoryLines.length; i++) {
-      var l = inventoryLines[i];
-      var qty = Number(l.quantity_ordered);
-      var cost = Number(l.unit_cost || 0);
-      var p = findProduct(l.product_id);
-      var newQty = p ? p.quantity + qty : qty;
-
-      var upRes = await sb.from("products")
-        .update({ quantity: newQty, cost_price: cost })
-        .eq("id", l.product_id)
-        .eq("user_id", user.id);
-      if (upRes.error) { errors.push(l.name); continue; }
-
-      await logEntry({
-        type: "add",
-        name: l.name,
-        detail: "Restocked +" + qty + " from " + supName + " @ " + money(cost),
-        delta: qty,
-        price_snapshot: p ? p.price : null,
-        cost_snapshot: cost
-      });
-    }
-
-    // mark PO received
-    await sb.from("purchase_orders").update({ status: "received" }).eq("id", poId);
+    var rcv = await sb.rpc("receive_po", { p_po_id: poId });
+    if (rcv.error) { setSync("off"); toast("Couldn't receive PO: " + rcv.error.message); return; }
 
     setSync("ok");
     document.getElementById("poDetailOverlay").classList.add("hidden");
@@ -4017,33 +4295,9 @@
     if (!confirm("Void this sale?\n\nThis will restore stock for each item and mark the sale as voided. This cannot be undone.")) return;
 
     setSync("busy");
-    // restore stock for each line item
+    // stock return + void status in one server transaction (all or nothing)
     var errors = [];
-    var items = sale.sale_items || [];
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      if (!item.product_id) continue;
-      var p = findProduct(item.product_id);
-      var restoredQty = (p ? p.quantity : 0) + Number(item.quantity || 0);
-      var upRes = await sb.from("products")
-        .update({ quantity: restoredQty })
-        .eq("id", item.product_id)
-        .eq("user_id", user.id);
-      if (upRes.error) { errors.push(item.name || item.product_id); continue; }
-
-      // log history entry for void
-      await logEntry({
-        type: "void",
-        name: item.name || "Unknown",
-        detail: "Void of sale " + saleId.slice(0, 8) + "… · +" + Number(item.quantity) + " returned",
-        delta: Number(item.quantity || 0),
-        price_snapshot: item.unit_price,
-        cost_snapshot: item.unit_cost
-      });
-    }
-
-    // mark sale as void
-    var voidRes = await sb.from("sales").update({ status: "void" }).eq("id", saleId);
+    var voidRes = await sb.rpc("void_sale", { p_sale_id: saleId });
     if (voidRes.error) {
       setSync("off");
       toast("Could not mark sale as voided: " + voidRes.error.message);
@@ -4564,7 +4818,7 @@
       if (r.error) { setSync("off"); toast("Couldn't add drawer: " + r.error.message); return; }
       setSync("ok");
       state.activeDrawerId = r.data.id;
-      try { localStorage.setItem("inv.drawer", r.data.id); } catch (e) {}
+      try { localStorage.setItem("inv.drawer." + store.id, r.data.id); } catch (e) {}
       state.cashView = "main";
       await loadCash(); renderCash(); toast("Drawer added");
       return;
@@ -4721,7 +4975,8 @@
   // with the same key); neither -> the server rejected it (e.g. product deleted)
   async function trySendSale(entry, fromQueue) {
     if (navigator.onLine === false) return { retry: true, message: "offline" };
-    var res = await withTimeout(sb.rpc("record_sale_v2", {
+    var res = await withTimeout(sb.rpc("record_sale_v3", {
+      p_store_id: entry.storeId || store.id,
       p_items: entry.items, p_payments: entry.payments,
       p_discount: entry.discount, p_discount_note: entry.discountNote, p_note: "",
       p_client_key: entry.key, p_shift_id: entry.shiftId,
@@ -4743,7 +4998,7 @@
   }
   // stock shown on screen = server stock minus sales still waiting to sync
   function applyPendingToProducts() {
-    var q = qRead();
+    var q = qRead().filter(function (e) { return !e.storeId || (store && e.storeId === store.id); });
     if (!q.length) return false;
     q.forEach(applyLocalStock);
     return true;
@@ -4837,7 +5092,7 @@
   }
 
   /* ---- last-known data so the till still opens without a connection ---- */
-  function snapKey(n) { return "inv.snap." + n + ".v1." + (user ? user.id : "anon"); }
+  function snapKey(n) { return "inv.snap." + n + ".v2." + (store ? store.id : "none"); }
   function snapSave(n, obj) { try { localStorage.setItem(snapKey(n), JSON.stringify(obj)); } catch (e) {} }
   function snapLoad(n) { try { return JSON.parse(localStorage.getItem(snapKey(n)) || "null"); } catch (e) { return null; } }
 
@@ -4921,7 +5176,7 @@
     document.getElementById("cashBody").addEventListener("change", function (e) {
       if (e.target.id === "cashDrawerSel") {
         state.activeDrawerId = e.target.value;
-        try { localStorage.setItem("inv.drawer", e.target.value); } catch (er) {}
+        try { localStorage.setItem("inv.drawer." + store.id, e.target.value); } catch (er) {}
         state.cashView = "main";
         updateCashBtn(); renderCash();
       }
