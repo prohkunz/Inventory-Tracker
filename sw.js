@@ -2,7 +2,8 @@
    Caches the app shell so it launches instantly (even offline).
    Live data always goes to the network — Supabase traffic is never cached. */
 
-var CACHE = "inventory-shell-v2";
+// Bump this with every release so every device drops the old copy.
+var CACHE = "inventory-shell-v3";
 
 var CORE = [
   "./",
@@ -47,10 +48,18 @@ self.addEventListener("fetch", function (e) {
   if (url.hostname.indexOf(".supabase.co") >= 0) return;
   if (req.method !== "GET") return;
 
-  // page loads: fresh when online, cached shell when offline
+  // page loads: fresh when online (and that fresh copy becomes the offline copy),
+  // last good copy when offline. Without the refresh, an offline start would open
+  // whatever version was cached on install day.
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req).catch(function () { return caches.match("./index.html"); })
+      fetch(req).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put("./index.html", copy); });
+        }
+        return res;
+      }).catch(function () { return caches.match("./index.html"); })
     );
     return;
   }
