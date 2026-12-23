@@ -18,7 +18,7 @@ Do this once, **before** uploading the new `index.html`.
 
 1. In Supabase, open the **Inventory Tracker** project → **SQL Editor** → **New query**.
 2. Open `migrations/20261105_multi_store.sql`, copy all of it, paste, click **Run**. It runs as one step: if anything fails, nothing changes. It is also safe to run twice.
-3. What it does to your existing data: creates a store called **My Store** with you as owner and moves every existing product, sale, shift and supplier into it. Nothing is deleted. You can rename the store in the database later (`stores` table) — renaming from the app is a later phase.
+3. What it does to your existing data: creates a store called **My Store** with you as owner and moves every existing product, sale, shift and supplier into it. Nothing is deleted. The owner can rename it in the app under Settings.
 
 > `schema.sql` is the full database in one file, for building a **new, empty** project (for example a test copy). Don't run it on the live project — use the migration above.
 

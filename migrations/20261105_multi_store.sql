@@ -72,6 +72,16 @@ $$;
 revoke all on function public.my_store_role(uuid), public.is_store_member(uuid), public.is_store_manager(uuid) from public, anon;
 grant execute on function public.my_store_role(uuid), public.is_store_member(uuid), public.is_store_manager(uuid) to authenticated;
 
+-- The single-store app doesn't send a store. For a login with exactly one store, fill it in,
+-- so a till that hasn't loaded the new app yet keeps working after this update.
+-- With several stores this stays empty and the save is refused, never guessed.
+create or replace function public.my_only_store()
+returns uuid language sql stable security definer set search_path = public as $$
+  select case when count(*) = 1 then min(store_id::text)::uuid end from public.store_members where user_id = auth.uid()
+$$;
+revoke all on function public.my_only_store() from public, anon;
+grant execute on function public.my_only_store() to authenticated;
+
 -- ---------- 3. store_id on every data table + backfill ----------
 
 do $$
@@ -112,6 +122,7 @@ begin
 
   foreach t in array tables loop
     execute format('alter table public.%I alter column store_id set not null', t);
+    execute format('alter table public.%I alter column store_id set default public.my_only_store()', t);
     -- user_id now means "who did it"; keep the row if that login is deleted
     execute format('alter table public.%I alter column user_id drop not null', t);
     execute format('alter table public.%I alter column user_id set default auth.uid()', t);

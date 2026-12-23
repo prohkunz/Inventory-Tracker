@@ -72,7 +72,10 @@ select t_assert((select name='Renamed Store' and settings->>'shopName'='Renamed'
 select t_assert(t_fails(format($q$update stores set plan='pro' where id=%L$q$, :'st')), 'Owner cannot change their own plan');
 select t_assert(t_fails(format($q$update stores set trial_ends_at=now()+interval '10 years' where id=%L$q$, :'st')), 'Owner cannot extend their own trial');
 select t_assert(t_fails(format($q$delete from stores where id=%L$q$, :'st')), 'Owner cannot delete the store row directly');
+insert into suppliers (name) values ('From old app');
+select t_assert((select store_id=:'st' from suppliers where name='From old app'), 'A save without a store goes to the only store the login has');
 select t_assert((select create_store('Second Shop') is not null), 'Creating a store still works');
+select t_assert(t_fails($q$insert into suppliers (name) values ('Which store?')$q$), 'With two stores, a save without a store is refused');
 reset role;
 
 -- ===== owner: purchase orders =====
