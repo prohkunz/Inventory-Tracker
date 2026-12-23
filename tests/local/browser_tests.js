@@ -81,6 +81,12 @@ const ok = (c, label, extra) => { c ? pass++ : fail++; console.log((c ? "PASS: "
   ok(!badge, "A paid held sale does not reappear when its delete fails");
   await p.unroute(HELD); await p.reload(); await idle(p, 2500);
   ok(sql("select count(*) from held_sales") === "0", "...and it is removed on the next load", sql("select count(*) from held_sales"));
+  // same, but paid in the single-store version just before this device was updated
+  const cols = "store_id,user_id,label,cart";
+  const hid = sql(`insert into held_sales (${cols}) values ('a0000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-00000000000a','old one','[]') returning id`).split("\n")[0];
+  await p.evaluate((id) => localStorage.setItem("inv.paidheld.v1.00000000-0000-0000-0000-00000000000a", JSON.stringify([id])), hid);
+  await p.reload(); await idle(p, 2500);
+  ok(sql("select count(*) from held_sales") === "0", "A held sale paid before the update does not come back after it", sql("select count(*) from held_sales"));
   await search(p, "Kape");
 
   // offline sale of a product that gets deleted before it syncs

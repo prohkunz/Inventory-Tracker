@@ -1598,8 +1598,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
      If deleting fails (connection drop) it is hidden here and retried on the next load. */
   function paidHeldKey() { return "inv.paidheld.v1." + user.id; }
   function paidHeld() {
-    try { var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]"); return Array.isArray(a) ? a : []; }
-    catch (e) { return []; }
+    try {
+      var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]");
+      if (!Array.isArray(a)) return [];
+      // the single-store app saved bare ids: they belong to the one store it had
+      return a.map(function (x) { return typeof x === "string" ? { id: x, storeId: store && store.id } : x; });
+    } catch (e) { return []; }
   }
   function setPaidHeld(a) { try { localStorage.setItem(paidHeldKey(), JSON.stringify(a)); } catch (e) {} }
   async function finishHeld(id, storeId) {
