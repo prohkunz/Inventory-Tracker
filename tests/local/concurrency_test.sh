@@ -5,7 +5,7 @@ set -euo pipefail
 export PGOPTIONS="-c client_min_messages=warning"
 DB=it_migrated; O="set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a'; set role authenticated;"
 one() { psql -X -qAt -d $DB -c "$1"; }
-ST=$(one "select id from stores where name='My Store'")
+ST=$(one "select store_id from products where id='10000000-0000-0000-0000-000000000001'")
 one "delete from products where name in ('RaceA','RaceB');
  insert into products (id,store_id,name,quantity,price) values ('12000000-0000-0000-0000-000000000001','$ST','RaceA',30,10),('12000000-0000-0000-0000-000000000002','$ST','RaceB',30,10)"
 A='{"product_id":"12000000-0000-0000-0000-000000000001","quantity":1,"unit_price":10,"line_total":10}'
