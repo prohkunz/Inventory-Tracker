@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Inventory" />
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <style>
   :root {
     --bg:#1a1714; --panel:#23201c; --panel2:#2c2823; --line:#3a352e;
@@ -331,6 +331,8 @@
     color:var(--accent); display:grid; place-items:center; font-size:14px; flex-shrink:0; }
   .sales-row .sd { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); }
   .sales-row .sn { font-weight:600; }
+  .review-note { font-size:12px; color:var(--warn); margin:3px 0; }
+  .review-note .toolbtn { font-size:11px; padding:3px 8px; margin-left:6px; }
   .sales-row .sm { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); }
   .sales-row .st { font-family:'Spline Sans Mono',monospace; font-weight:700;
     color:var(--accent); font-size:14px; text-align:right; }
@@ -756,6 +758,10 @@ body:not(.role-owner) .owner-only { display: none !important; }
       <span class="x" id="settingsClose">✕</span>
     </div>
     <div class="mbody padded" id="settingsBody">
+      <div id="storeNameBox">
+        <div class="field-label">Store name (in the app)</div>
+        <input style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 13px;color:var(--text);font-size:14px;font-family:inherit;margin-bottom:6px" id="setStoreName" maxlength="80" />
+      </div>
       <div class="field-label">Shop name (top of receipt)</div>
       <input style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 13px;color:var(--text);font-size:14px;font-family:inherit;margin-bottom:6px" id="setShopName" placeholder="e.g. Vantex Mart" />
 
@@ -1041,6 +1047,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
   function money(n) {
     return (Number(n) || 0).toLocaleString("en-PH", { style: "currency", currency: "PHP" });
   }
+  // whole centavos, so the screen, the receipt and the database always add up the same
+  function r2(n) { return Math.round((Number(n) || 0) * 100 + 1e-7) / 100; }
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -1082,9 +1090,22 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---------- data loading ---------- */
+  // The server returns at most 1,000 rows per request, so read in pages until done.
+  // makeQuery must return a fresh query with a fixed order each time.
+  async function fetchAll(makeQuery) {
+    var out = [], PAGE = 1000;
+    while (true) {
+      var r = await makeQuery().range(out.length, out.length + PAGE - 1);
+      if (r.error) return { error: r.error };
+      out = out.concat(r.data || []);
+      if ((r.data || []).length < PAGE) return { data: out, error: null };
+    }
+  }
   async function loadAll() {
     setSync("busy");
-    var pRes = await sb.from("products").select("*").order("created_at", { ascending: false });
+    var pRes = await fetchAll(function () {
+      return sb.from("products").select("*").order("created_at", { ascending: false }).order("id");
+    });
     var hRes = await sb.from("history").select("*")
       .order("created_at", { ascending: false }).limit(HISTORY_CAP);
     var heldRes = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
@@ -1093,7 +1114,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }
     state.products = (pRes.data || []).map(fromRow);
     state.history = (hRes.data || []).map(fromHistoryRow);
-    state.held = heldRes.error ? [] : (heldRes.data || []);
+    state.held = heldRes.error ? [] : withoutPaid(heldRes.data || []);
     renderHeldBadge();
     setSync("ok");
     render();
@@ -1103,7 +1124,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var res = await sb.from("sales").select("*, sale_items(*), payments(*)")
       .order("created_at", { ascending: false }).limit(50);
     if (res.error) { toast("Couldn't load sales."); return; }
-    state.sales = res.data || [];
+    var flagged = await sb.from("sales").select("*, sale_items(*), payments(*)")
+      .eq("needs_review", true).order("created_at", { ascending: false }).limit(50);
+    var first = flagged.error ? [] : (flagged.data || []);
+    state.sales = first.concat((res.data || []).filter(function (s) {
+      return !first.some(function (f) { return f.id === s.id; });
+    }));
     state.salesLoaded = true;
     state.rangeCache = null; // sales changed: drop the cached date-range data
   }
@@ -1169,7 +1195,10 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var lv = document.getElementById("f_lowStock").value;
 
     if (!name) { errEl.textContent = "Product needs a name."; return; }
+    var dup = sku && findBySku(sku);
+    if (dup) { errEl.textContent = 'Barcode/SKU ' + sku + ' is already used by "' + dup.name + '".'; return; }
     var qty = Number(qv);
+    if (qv !== "" && !Number.isInteger(qty)) { errEl.textContent = "Quantity must be a whole number."; return; }
     if (qv === "" || isNaN(qty) || qty < 0) { errEl.textContent = "Enter a valid quantity."; return; }
     var price = Number(pv);
     if (pv === "" || isNaN(price) || price < 0) { errEl.textContent = "Enter a valid selling price."; return; }
@@ -1254,8 +1283,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       : { error: null };
     if (res.error) { setSync("off"); toast("Couldn't save changes."); return; }
     if (qty !== oldQty) {
-      var adj = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: qty - oldQty,
-        p_detail: "Qty " + oldQty + " \u2192 " + qty });
+      var adj = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: qty - oldQty });
       if (adj.error) toast("Price saved, but stock change failed: " + adj.error.message);
     }
     if (price !== oldPrice)
@@ -1336,9 +1364,14 @@ body:not(.role-owner) .owner-only { display: none !important; }
       if (state.cart[i].lineId === lineId) return state.cart[i];
     return null;
   }
+  // While a sale is being sent, the cart must stay exactly as it was charged.
+  function cartLocked() {
+    if (state.completing) toast("Finishing the current sale\u2026");
+    return !!state.completing;
+  }
   function addToCart(productId) {
     var p = findProduct(productId);
-    if (!p) return;
+    if (!p || cartLocked()) return;
     var current = cartQty(productId);
     if (p.quantity - current <= 0) {
       toast(p.name + " — no more stock available");
@@ -1358,15 +1391,17 @@ body:not(.role-owner) .owner-only { display: none !important; }
     renderPOS();
   }
   function addCustomToCart(name, price) {
+    if (cartLocked()) return;
     state.cart.push({
       lineId: newLineId(), productId: null, name: name, sku: "",
-      quantity: 1, unitPrice: price, unitCost: 0,
+      quantity: 1, unitPrice: r2(price), unitCost: 0,
       lineDiscount: 0, isCustom: true
     });
     cartChanged();
     renderPOS();
   }
   function lineChange(lineId, delta) {
+    if (cartLocked()) return;
     var line = findCartLine(lineId);
     if (!line) return;
     var next = line.quantity + delta;
@@ -1388,15 +1423,16 @@ body:not(.role-owner) .owner-only { display: none !important; }
     renderPOS();
   }
   function lineRemove(lineId) {
+    if (cartLocked()) return;
     state.cart = state.cart.filter(function (c) { return c.lineId !== lineId; });
     cartChanged();
     renderPOS();
   }
   function lineSetDiscount(lineId, amount) {
     var line = findCartLine(lineId);
-    if (!line) return;
-    var max = line.quantity * line.unitPrice;
-    line.lineDiscount = Math.max(0, Math.min(amount, max));
+    if (!line || cartLocked()) return;
+    var max = r2(line.quantity * line.unitPrice);
+    line.lineDiscount = r2(Math.max(0, Math.min(amount, max)));
     cartChanged();
     renderPOS();
   }
@@ -1405,14 +1441,15 @@ body:not(.role-owner) .owner-only { display: none !important; }
      discounts are clamped to what is left in the cart. */
   function cartChanged() {
     state.cart.forEach(function (l) {
-      var max = l.quantity * l.unitPrice;
+      var max = r2(l.quantity * l.unitPrice);
       if ((l.lineDiscount || 0) > max) l.lineDiscount = max;
     });
     var sub = cartSubtotal();
-    if ((state.saleDiscount || 0) > sub) state.saleDiscount = +sub.toFixed(2);
+    if ((state.saleDiscount || 0) > sub) state.saleDiscount = sub;
     if (state.payments.length) {
       state.payments = [];
       state.payTendered = "";
+      state.payReference = "";
       toast("Cart changed \u2014 please enter the payment again");
     }
   }
@@ -1423,27 +1460,34 @@ body:not(.role-owner) .owner-only { display: none !important; }
     state.payments = [];
     state.activePayMethod = "cash";
     state.payTendered = "";
+    state.payReference = "";
     state.heldId = null;
     renderPOS();
   }
 
   function cartLineTotal(line) {
-    return Math.max(0, line.quantity * line.unitPrice - (line.lineDiscount || 0));
+    return r2(Math.max(0, line.quantity * line.unitPrice - (line.lineDiscount || 0)));
   }
   function cartSubtotal() {
-    return state.cart.reduce(function (s, l) { return s + cartLineTotal(l); }, 0);
+    return r2(state.cart.reduce(function (s, l) { return s + cartLineTotal(l); }, 0));
   }
   function cartTotal() {
-    return Math.max(0, cartSubtotal() - (state.saleDiscount || 0));
+    return r2(Math.max(0, cartSubtotal() - (state.saleDiscount || 0)));
   }
   function paymentsTotal() {
-    return state.payments.reduce(function (s, p) { return s + p.amount; }, 0);
+    return r2(state.payments.reduce(function (s, p) { return s + p.amount; }, 0));
   }
   function amountRemaining() {
     return Math.max(0, cartTotal() - paymentsTotal());
   }
 
   async function completeSale() {
+    if (state.completing) return;            // ignore double taps while a sale is in flight
+    state.completing = true;
+    try { await sendSale(); }
+    finally { state.completing = false; }
+  }
+  async function sendSale() {
     if (state.cart.length === 0) return;
     var total = cartTotal();
     var paid = paymentsTotal();
@@ -1474,8 +1518,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
       return obj;
     });
 
-    if (state.completing) return;            // ignore double taps while a sale is in flight
-    state.completing = true;
     setSync("busy");
     var btn = document.getElementById("completeSaleBtn");
     if (btn) btn.disabled = true;
@@ -1501,7 +1543,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
       saleId = out.id;
     } else if (out.retry) {
       if (!queueAdd(entry)) {
-        state.completing = false;
         if (btn) btn.disabled = false;
         setSync("off");
         toast("Can't save this sale on the device (storage full). Free some space and try again.");
@@ -1511,14 +1552,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
       saleId = "pending-" + entry.key;
       applyLocalStock(entry);
     } else {
-      state.completing = false;
       if (btn) btn.disabled = false;
       setSync("off");
       toast("Sale failed: " + out.message);
       return;
     }
-    state.completing = false;
-    if (btn) btn.disabled = false;
     state.rangeCache = null;   // a new sale exists: reports must re-read the period
 
     // If this was a held sale, remove the held record (queued sales do it after syncing)
@@ -1528,7 +1566,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
         state.held = (state.held || []).filter(function (h) { return h.id !== hid; });
         renderHeldBadge();
       } else {
-        try { await sb.from("held_sales").delete().eq("id", state.heldId); } catch (e) {}
+        await finishHeld(state.heldId, store.id);
       }
     }
 
@@ -1556,6 +1594,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     };
 
     clearCart();
+    state.completing = false;                // cart is empty: ready for the next customer
     if (queued) {
       setSync("off");
       updateQueueBadge();
@@ -1573,9 +1612,36 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }
   }
 
-  /* ---------- held sales ---------- */
+  /* ---------- held sales ----------
+     Once a held sale is paid its held copy must go, or it could be rung up again.
+     If deleting fails (connection drop) it is hidden here and retried on the next load. */
+  function paidHeldKey() { return "inv.paidheld.v1." + user.id; }
+  function paidHeld() {
+    try { var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]"); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function setPaidHeld(a) { try { localStorage.setItem(paidHeldKey(), JSON.stringify(a)); } catch (e) {} }
+  async function finishHeld(id, storeId) {
+    var rest = paidHeld().filter(function (x) { return x.id !== id; });
+    setPaidHeld(rest.concat([{ id: id, storeId: storeId }]));
+    if (!store || store.id !== storeId) return;      // retried when that store is opened
+    var res;
+    try { res = await sb.from("held_sales").delete().eq("id", id); } catch (e) { res = { error: e }; }
+    if (!res.error) setPaidHeld(paidHeld().filter(function (x) { return x.id !== id; }));
+  }
+  function withoutPaid(rows) {
+    var mine = paidHeld().filter(function (x) { return store && x.storeId === store.id; });
+    var waiting = qRead().map(function (e) { return e.heldId; });   // paid offline, not synced yet
+    rows = rows.filter(function (h) { return waiting.indexOf(h.id) < 0; });
+    if (!mine.length) return rows;
+    mine.forEach(function (x) {
+      if (rows.some(function (h) { return h.id === x.id; })) finishHeld(x.id, x.storeId);
+      else setPaidHeld(paidHeld().filter(function (y) { return y.id !== x.id; }));
+    });
+    return rows.filter(function (h) { return !mine.some(function (x) { return x.id === h.id; }); });
+  }
   async function holdSale() {
-    if (state.cart.length === 0) return;
+    if (state.cart.length === 0 || cartLocked()) return;
     var label = prompt("Label this held sale (optional):", "") || "";
     setSync("busy");
     var payload = {
@@ -1599,7 +1665,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   async function loadHeld() {
     var res = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
     if (res.error) return;
-    state.held = res.data || [];
+    state.held = withoutPaid(res.data || []);
     renderHeldBadge();
   }
   function renderHeldBadge() {
@@ -1613,6 +1679,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }
   }
   function resumeHeld(heldId) {
+    if (cartLocked()) return;
     var h = state.held.find(function (x) { return x.id === heldId; });
     if (!h) return;
     if (state.cart.length > 0 &&
@@ -1641,6 +1708,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     state.payments = [];
     state.activePayMethod = "cash";
     state.payTendered = "";
+    state.payReference = "";
     state.heldId = h.id;
     document.getElementById("heldOverlay").classList.add("hidden");
     renderPOS();
@@ -1678,6 +1746,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
 
   /* ---------- payments (split-tender) ---------- */
   function addPayment(method, amount, tendered, reference) {
+    if (cartLocked()) return;
     state.payments.push({
       id: newLineId(),
       method: method,
@@ -1686,9 +1755,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
       reference: reference || ""
     });
     state.payTendered = "";
+    state.payReference = "";   // a reference belongs to one payment only
     renderCart();
   }
   function removePayment(payId) {
+    if (cartLocked()) return;
     state.payments = state.payments.filter(function (p) { return p.id !== payId; });
     renderCart();
   }
@@ -1698,7 +1769,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var headers = ["Name","SKU","Category","Quantity","Unit Price","Cost Price",
       "Margin per Unit","Line Value","Line Margin","Low Stock Threshold","Date Added"];
     var cell = function (v) {
-      var s = String(v == null ? "" : v);
+      var s = csvGuard(v);
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     var lines = [headers.join(",")];
@@ -1718,6 +1789,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   }
+  // Excel runs a cell that starts with = + - or @ as a formula: a leading ' makes it plain text
+  function csvGuard(v) {
+    var s = String(v == null ? "" : v);
+    return /^[=+\-@\t\r]/.test(s) && isNaN(Number(s)) ? "'" + s : s;
+  }
+  function csvUnguard(s) { return /^'[=+\-@]/.test(s) ? s.slice(1) : s; }
   function parseCSV(text) {
     var rows = [], row = [], field = "", inQ = false, i = 0, c;
     text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
@@ -1753,29 +1830,38 @@ body:not(.role-owner) .owner-only { display: none !important; }
       if (iName < 0 || iQty < 0 || iPrice < 0) {
         alert("CSV must include at least Name, Quantity, and Unit Price columns."); return;
       }
-      var batch = [];
+      var batch = [], seen = {}, skipped = [];
+      state.products.forEach(function (p) { if (p.sku) seen[p.sku.toLowerCase()] = true; });
       for (var r = 1; r < rows.length; r++) {
         var row = rows[r];
         var name = (row[iName] || "").trim();
         if (!name) continue;
+        var skuV = iSku >= 0 ? csvUnguard((row[iSku] || "").trim()) : "";
+        // a barcode can belong to one product only, otherwise a scan picks the wrong one
+        if (skuV && seen[skuV.toLowerCase()]) { skipped.push(name); continue; }
+        if (skuV) seen[skuV.toLowerCase()] = true;
         batch.push({
-          user_id: user.id, name: name,
-          sku: iSku >= 0 ? (row[iSku] || "").trim() : "",
+          user_id: user.id, name: csvUnguard(name),
+          sku: skuV,
           category: iCat >= 0 && (row[iCat] || "").trim() ? row[iCat].trim() : "Uncategorized",
-          quantity: Math.max(0, Number(row[iQty]) || 0),
+          quantity: Math.max(0, Math.round(Number(row[iQty]) || 0)),
           price: Math.max(0, Number(row[iPrice]) || 0),
           cost_price: iCost >= 0 ? Math.max(0, Number(row[iCost]) || 0) : 0,
-          low_stock: iLow >= 0 && row[iLow] !== "" ? Math.max(0, Number(row[iLow]) || 0) : 5
+          low_stock: iLow >= 0 && row[iLow] !== "" ? Math.max(0, Math.round(Number(row[iLow]) || 0)) : 5
         });
       }
-      if (!batch.length) { alert("No valid rows found."); return; }
+      var skipMsg = skipped.length
+        ? skipped.length + " skipped because the barcode/SKU already exists: " +
+          skipped.slice(0, 5).join(", ") + (skipped.length > 5 ? "\u2026" : "")
+        : "";
+      if (!batch.length) { alert(skipMsg ? "Nothing imported. " + skipMsg : "No valid rows found."); return; }
       setSync("busy");
       var res = await sb.from("products").insert(batch);
       if (res.error) { setSync("off"); alert("Import failed."); return; }
       await logEntry({ type: "add", name: batch.length + " products", detail: "Imported from CSV" });
       setSync("ok");
       await loadAll();
-      alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + ".");
+      alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + "." + (skipMsg ? "\n\n" + skipMsg : ""));
     };
     reader.readAsText(file);
   }
@@ -1971,7 +2057,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var subtotal = cartSubtotal();
     var total = cartTotal();
     var paid = paymentsTotal();
-    var remaining = Math.max(0, total - paid);
+    var remaining = r2(Math.max(0, total - paid));
     var saleDiscount = Number(state.saleDiscount) || 0;
 
     // ---- cart lines ----
@@ -2192,6 +2278,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   function promptSaleDiscount() {
+    if (cartLocked()) return;
     var current = state.saleDiscount || 0;
     var subtotal = cartSubtotal();
     var prompt1 = 'Discount amount in ₱ (or end with % for percent of subtotal).\n' +
@@ -2214,8 +2301,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
       if (isNaN(pct) || pct < 0 || pct > 100) { toast("Invalid percent"); return; }
       amount = +(subtotal * pct / 100).toFixed(2);
     } else {
-      amount = Number(input);
-      if (isNaN(amount) || amount < 0) { toast("Invalid amount"); return; }
+      amount = r2(input);
+      if (isNaN(Number(input)) || amount < 0) { toast("Invalid amount"); return; }
     }
     if (amount > subtotal) {
       toast("Discount can't exceed subtotal"); return;
@@ -2402,12 +2489,20 @@ body:not(.role-owner) .owner-only { display: none !important; }
       return '<div class="sales-row" data-sale-id="' + s.id + '">' +
         '<div class="si">🧾</div>' +
         '<div><div class="sn">' + esc(itemNames || "(no items)") + '</div>' +
+        (s.needs_review ? '<div class="review-note">\u26a0 Check: ' + esc(s.review_reason || "sold offline without enough stock") +
+          (isManager() ? ' <button class="toolbtn" data-reviewed="' + s.id + '">Mark checked</button>' : '') + '</div>' : '') +
         '<div class="sm">' + esc(s.payment) + ' · ' + s.item_count + (s.item_count === 1 ? " item" : " items") +
         '</div></div>' +
         '<div class="sd">' + fmtDate(s.created_at) + '</div>' +
         '<div class="st">' + money(s.total) + '</div>' +
         '</div>';
     }).join("");
+  }
+  async function markReviewed(saleId) {
+    var r = await sb.rpc("mark_sale_reviewed", { p_sale_id: saleId });
+    if (r.error) { toast(r.error.message); return; }
+    state.sales.forEach(function (s) { if (s.id === saleId) s.needs_review = false; });
+    renderSalesList();
   }
   function showReceiptFromSale(saleId) {
     var s = state.sales.find(function (x) { return x.id === saleId; });
@@ -2524,19 +2619,28 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---------- realtime ---------- */
-  var realtimeChannel = null;
+  var realtimeChannel = null, reloadTimer = null;
+  // A 5-item sale sends 5 changes: refresh once. Wait while someone is editing a
+  // product row or a sale is being sent, so their typing isn't wiped.
+  function productsChanged() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(function () {
+      if (state.editingId || state.completing) return productsChanged();
+      loadAll();
+    }, 500);
+  }
   function subscribeRealtime() {
     if (realtimeChannel) { try { sb.removeChannel(realtimeChannel); } catch (e) {} }
     realtimeChannel = sb.channel("inv-" + store.id)
       .on("postgres_changes",
           { event: "*", schema: "public", table: "products", filter: "store_id=eq." + store.id },
-          function () { loadAll(); })
+          productsChanged)
       .on("postgres_changes",
           { event: "*", schema: "public", table: "held_sales", filter: "store_id=eq." + store.id },
           function () {
             sb.from("held_sales").select("*").order("created_at", { ascending: false })
               .then(function (r) {
-                if (!r.error) { state.held = r.data || []; renderHeldBadge(); }
+                if (!r.error) { state.held = withoutPaid(r.data || []); renderHeldBadge(); }
               });
           })
       .subscribe();
@@ -2658,7 +2762,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
     state.products = []; state.history = []; state.held = []; state.sales = []; state.salesLoaded = false;
     state.rangeCache = null; state.cart = []; state.payments = []; state.heldId = null;
     state.drawers = []; state.shifts = []; state.cashLoaded = false; state.activeDrawerId = null;
-    state.suppliers = []; state.purchaseOrders = [];
+    state.suppliers = []; state.purchaseOrders = []; state.suppliersLoaded = false; state.posLoaded = false;
+    state.saleDiscount = 0; state.saleDiscountNote = ""; state.payTendered = ""; state.payReference = ""; state.editingId = null;
     try { state.activeDrawerId = localStorage.getItem("inv.drawer." + s.id) || null; } catch (e) {}
     show("appScreen");
     setView(state.view);
@@ -2839,7 +2944,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       else if (act === "disc") promptLineDiscount(lid);
     });
     document.getElementById("cartClearBtn").addEventListener("click", function () {
-      if (state.cart.length > 0 && confirm("Clear the cart?")) clearCart();
+      if (state.cart.length > 0 && !cartLocked() && confirm("Clear the cart?")) clearCart();
     });
     document.getElementById("cartHoldBtn").addEventListener("click", function () {
       if (state.cart.length > 0) holdSale();
@@ -2890,6 +2995,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.getElementById("salesClose").addEventListener("click", function () { sOverlay.classList.add("hidden"); });
     sOverlay.addEventListener("click", function (e) { if (e.target === sOverlay) sOverlay.classList.add("hidden"); });
     document.getElementById("salesBody").addEventListener("click", function (e) {
+      var rv = e.target.closest("[data-reviewed]");
+      if (rv) { markReviewed(rv.getAttribute("data-reviewed")); return; }
       var row = e.target.closest(".sales-row");
       if (row) showReceiptFromSale(row.getAttribute("data-sale-id"));
     });
@@ -2914,6 +3021,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
       }
     });
     document.getElementById("signOutBtn").addEventListener("click", async function () {
+      var n = pendingCount();
+      if (n && !confirm(n + " offline sale" + (n > 1 ? "s have" : " has") + " not synced yet. They stay safe on this device and sync the next time " +
+        user.email + " signs in here. Sign out anyway?")) return;
       await sb.auth.signOut(); location.reload();
     });
     // stores
@@ -3230,6 +3340,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
   /* ---------- settings UI ---------- */
   function openSettings() {
     settings = loadSettings();
+    document.getElementById("storeNameBox").style.display = store && store.role === "owner" ? "" : "none";
+    document.getElementById("setStoreName").value = store ? store.name : "";
     document.getElementById("setShopName").value = settings.shopName || "";
     document.getElementById("setAddr1").value = settings.addr1 || "";
     document.getElementById("setAddr2").value = settings.addr2 || "";
@@ -3239,7 +3351,20 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.getElementById("setOpenDrawer").checked = !!settings.openDrawer;
     document.getElementById("settingsOverlay").classList.remove("hidden");
   }
-  function saveSettingsForm() {
+  async function renameStore(name) {
+    var r = await sb.from("stores").update({ name: name }).eq("id", store.id).select("name").single();
+    if (r.error) { toast("Couldn't rename the store: " + r.error.message); return false; }
+    store.name = r.data.name;
+    document.getElementById("storeName").textContent = store.name;
+    try { localStorage.setItem(lastStoreKey() + ".cache", JSON.stringify(myStores)); } catch (e) {}
+    return true;
+  }
+  async function saveSettingsForm() {
+    var newName = document.getElementById("setStoreName").value.trim();
+    if (store && store.role === "owner" && newName !== store.name) {
+      if (!newName) { toast("The store needs a name."); return; }
+      if (!(await renameStore(newName))) return;
+    }
     settings = {
       shopName: document.getElementById("setShopName").value.trim(),
       addr1: document.getElementById("setAddr1").value.trim(),
@@ -3697,50 +3822,26 @@ body:not(.role-owner) .owner-only { display: none !important; }
         // so just skip unnamed lines
         errEl.textContent = "Each line must have a product selected or a name."; return;
       }
-      if (!(Number(l.qty) > 0)) { errEl.textContent = "All quantities must be > 0."; return; }
+      if (!(Number(l.qty) > 0) || !Number.isInteger(Number(l.qty))) { errEl.textContent = "Quantities must be whole numbers above 0."; return; }
     }
 
-    var sup = findSupplier(poFormSupplierId);
     var notes = (document.getElementById("po_notes") || {}).value || "";
     setSync("busy");
 
-    var poPayload = {
-      user_id: user.id,
-      supplier_id: poFormSupplierId,
-      supplier_name: sup ? sup.name : "",
-      status: "draft",
-      notes: notes.trim()
-    };
-
-    var poRes, poId;
-    if (editingPOId) {
-      // delete old items, replace
-      await sb.from("purchase_order_items").delete().eq("po_id", editingPOId);
-      poRes = await sb.from("purchase_orders").update(poPayload).eq("id", editingPOId);
-      poId = editingPOId;
-    } else {
-      poRes = await sb.from("purchase_orders").insert(poPayload).select().single();
-      if (poRes.error) { setSync("off"); errEl.textContent = "Save failed: " + poRes.error.message; return; }
-      poId = poRes.data.id;
-    }
-
-    if (poRes.error && !editingPOId) { setSync("off"); errEl.textContent = "Save failed: " + poRes.error.message; return; }
-
+    // the order and all its lines are saved together, or not at all
     var lineItems = poFormLines.map(function (l) {
       var p = l.productId ? findProduct(l.productId) : null;
       return {
-        po_id: poId,
-        user_id: user.id,
         product_id: l.productId || null,
-        name: l.productId && p ? p.name : (l.name || "Custom"),
-        sku: l.productId && p ? (p.sku || "") : (l.sku || ""),
-        quantity_ordered: Number(l.qty),
+        name: p ? p.name : (l.name || "Custom"),
+        sku: p ? (p.sku || "") : (l.sku || ""),
+        quantity: Number(l.qty),
         unit_cost: Number(l.cost)
       };
     });
-
-    var lineRes = await sb.from("purchase_order_items").insert(lineItems);
-    if (lineRes.error) { setSync("off"); errEl.textContent = "Line items save failed: " + lineRes.error.message; return; }
+    var poRes = await sb.rpc("save_po", { p_store_id: store.id, p_po_id: editingPOId || null,
+      p_supplier_id: poFormSupplierId, p_notes: notes.trim(), p_lines: lineItems });
+    if (poRes.error) { setSync("off"); errEl.textContent = "Not saved: " + poRes.error.message; return; }
 
     setSync("ok");
     document.getElementById("poFormOverlay").classList.add("hidden");
@@ -3790,9 +3891,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
   async function deletePO(poId) {
     if (!confirm("Delete this purchase order?")) return;
     setSync("busy");
-    await sb.from("purchase_order_items").delete().eq("po_id", poId);
-    var res = await sb.from("purchase_orders").delete().eq("id", poId);
-    if (res.error) { setSync("off"); toast("Couldn't delete PO."); return; }
+    var res = await sb.from("purchase_orders").delete().eq("id", poId);   // its lines go with it
+    if (res.error) { setSync("off"); toast("Couldn't delete PO: " + res.error.message); return; }
     setSync("ok");
     document.getElementById("poDetailOverlay").classList.add("hidden");
     await loadPurchaseOrders();
@@ -3894,11 +3994,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
       from = new Date(y, m, d);
       to   = new Date(y, m, d, 23, 59, 59, 999);
     } else if (period === "this-week") {
-      var dow = now.getDay();
+      var dow = (now.getDay() + 6) % 7;      // weeks start on Monday
       from = new Date(y, m, d - dow);
       to   = new Date(y, m, d - dow + 6, 23, 59, 59, 999);
     } else if (period === "last-week") {
-      var dow2 = now.getDay();
+      var dow2 = (now.getDay() + 6) % 7;
       from = new Date(y, m, d - dow2 - 7);
       to   = new Date(y, m, d - dow2 - 1, 23, 59, 59, 999);
     } else if (period === "last-month") {
@@ -4273,7 +4373,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
 
   /* ---- CSV helpers ---- */
   function csvEsc(v) {
-    var s = String(v == null ? "" : v);
+    var s = csvGuard(v);
     if (s.indexOf(",") >= 0 || s.indexOf('"') >= 0 || s.indexOf("\n") >= 0) {
       s = '"' + s.replace(/"/g, '""') + '"';
     }
@@ -4681,8 +4781,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
       (mv.data || []).forEach(function (m) {
         (state.shiftMoves[m.shift_id] = state.shiftMoves[m.shift_id] || []).push(m);
       });
-      var sl = await sb.from("sales").select("id,shift_id,status,payments(method,amount)")
-        .in("shift_id", openIds).limit(5000);
+      var sl = await fetchAll(function () {
+        return sb.from("sales").select("id,shift_id,status,payments(method,amount)")
+          .in("shift_id", openIds).order("id");
+      });
+      if (sl.error || mv.error) { toast("Couldn't load this shift's sales."); return; }
       (sl.data || []).forEach(function (s) {
         if (s.status === "void") return;
         var cash = (s.payments || []).reduce(function (a, p) {
@@ -4936,7 +5039,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
         status: "closed", closed_at: new Date().toISOString(),
         expected_cash: +fg.expected.toFixed(2), counted_cash: +counted.toFixed(2),
         variance: variance, close_note: note
-      }).eq("id", sh2.id).eq("status", "open");
+      }).eq("id", sh2.id).eq("status", "open").select().single();
+      if (!rc.error) variance = Number(rc.data.variance);
       if (rc.error) { setSync("off"); cashErr("Couldn't close: " + rc.error.message); return; }
       setSync("ok");
       state.cashView = "main";
@@ -5073,7 +5177,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
         if (out.ok) {
           queueRemove(e.key);
           synced++;
-          if (e.heldId) { try { await sb.from("held_sales").delete().eq("id", e.heldId); } catch (x) {} }
+          if (e.heldId) await finishHeld(e.heldId, e.storeId || store.id);
         } else if (out.retry) {
           queueUpdate(e.key, { tries: (e.tries || 0) + 1, lastError: out.message });
           break;                                   // keep the order; try again later

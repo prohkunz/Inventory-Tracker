@@ -3,7 +3,7 @@
    Live data always goes to the network — Supabase traffic is never cached. */
 
 // Bump this with every release so every device drops the old copy.
-var CACHE = "inventory-shell-v4";
+var CACHE = "inventory-shell-v5";
 
 var CORE = [
   "./",
@@ -11,7 +11,7 @@ var CORE = [
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"
 ];
 
 // install: pre-cache the app shell (tolerant of individual failures)
