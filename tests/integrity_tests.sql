@@ -50,6 +50,21 @@ select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quan
 select t_assert((select needs_review from sales where id=:'late'), 'Sale arriving after its shift closed is flagged');
 reset role;
 
+-- ===== owner: product history =====
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a'; set role authenticated;
+insert into products (id,store_id,name,quantity,price,cost_price) values ('11000000-0000-0000-0000-0000000000a1',:'st','Vinegar',3,1250.5,9);
+select t_assert((select count(*)=1 and min(detail)='3 @ ₱1,250.50 (cost ₱9.00)' and min(user_id::text)=auth.uid()::text from history where name='Vinegar' and type='add'), 'Adding a product writes its history line, with who did it');
+update products set price=12, category='Sauces' where id='11000000-0000-0000-0000-0000000000a1';
+select t_assert((select count(*)=2 and bool_or(detail='Price ₱1,250.50 → ₱12.00') and bool_or(detail like 'Category % → Sauces') from history where name='Vinegar' and type='edit'), 'A price and category edit writes both lines');
+update products set quantity=2, low_stock=1 where id='11000000-0000-0000-0000-0000000000a1';
+select t_assert((select count(*)=2 from history where name='Vinegar' and type='edit'), 'Other edits do not add price lines');
+delete from products where id='11000000-0000-0000-0000-0000000000a1';
+select t_assert((select count(*)=1 from history where name='Vinegar' and type='remove'), 'Deleting a product writes its history line');
+insert into products (store_id,name,quantity,price) values (:'st','Csv A',1,1),(:'st','Csv B',1,1),(:'st','Csv C',1,1);
+select t_assert((select count(*)=1 from history where name='3 products' and detail='Imported from CSV'), 'An import writes one line, not one per product');
+delete from products where name like 'Csv _';
+reset role;
+
 -- ===== owner: subscription fields =====
 set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a'; set role authenticated;
 update stores set name='Renamed Store', settings='{"shopName":"Renamed"}' where id=:'st';

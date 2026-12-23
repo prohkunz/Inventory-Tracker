@@ -1177,12 +1177,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
     });
   }
 
-  async function logEntry(entry) {
-    entry.user_id = user.id;
-    await sb.from("history").insert(entry);
-  }
-
-  /* ---------- product actions ---------- */
+  /* ---------- product actions ----------
+     The database writes the history line for every add, edit and delete. */
   async function addProduct() {
     var errEl = document.getElementById("formErr");
     errEl.textContent = "";
@@ -1215,8 +1211,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
     btn.disabled = false;
     if (res.error) { setSync("off"); errEl.textContent = "Couldn't save — try again."; return; }
 
-    await logEntry({ type: "add", name: name,
-      detail: qty + " @ " + money(price) + " (cost " + money(cost) + ")" });
     ["f_name","f_sku","f_category","f_quantity","f_price","f_cost","f_lowStock"]
       .forEach(function (id) { document.getElementById(id).value = ""; });
     setSync("ok");
@@ -1230,7 +1224,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
     setSync("busy");
     var res = await sb.from("products").delete().eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't delete — try again."); return; }
-    await logEntry({ type: "remove", name: p.name, detail: "Product deleted" });
     setSync("ok");
     await loadAll();
   }
@@ -1286,15 +1279,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
       var adj = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: qty - oldQty });
       if (adj.error) toast("Price saved, but stock change failed: " + adj.error.message);
     }
-    if (price !== oldPrice)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Price " + money(oldPrice) + " \u2192 " + money(price) });
-    if (cost !== oldCost)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Cost " + money(oldCost) + " \u2192 " + money(cost) });
-    if (category !== oldCat)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Category " + oldCat + " \u2192 " + category });
     state.editingId = null;
     setSync("ok");
     await loadAll();
@@ -1307,12 +1291,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
     if (!p) return false;
     newCategory = (newCategory || "").trim() || "Uncategorized";
     if (newCategory === p.category) return false;
-    var oldCat = p.category;
     setSync("busy");
     var res = await sb.from("products").update({ category: newCategory }).eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't update category."); return false; }
-    await logEntry({ type: "edit", name: p.name,
-      detail: "Category " + oldCat + " \u2192 " + newCategory });
     setSync("ok");
     return true;
   }
@@ -1858,7 +1839,6 @@ body:not(.role-owner) .owner-only { display: none !important; }
       setSync("busy");
       var res = await sb.from("products").insert(batch);
       if (res.error) { setSync("off"); alert("Import failed."); return; }
-      await logEntry({ type: "add", name: batch.length + " products", detail: "Imported from CSV" });
       setSync("ok");
       await loadAll();
       alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + "." + (skipMsg ? "\n\n" + skipMsg : ""));

@@ -932,6 +932,50 @@ begin
   end loop;
 end $$;
 
+-- Every added, edited or deleted product leaves a history line in the same step as the
+-- change itself, so the record can't be missed when the connection drops in between.
+create or replace function public.log_product_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); v_money text := 'FM999,999,990.00';
+begin
+  if tg_op = 'INSERT' then
+    -- one line per store: a CSV import adds many products at once
+    insert into public.history (store_id, user_id, type, name, detail)
+    select store_id, v_uid, 'add',
+           case when count(*) = 1 then min(name) else count(*) || ' products' end,
+           case when count(*) = 1
+                then min(quantity) || ' @ ₱' || to_char(min(price), v_money) || ' (cost ₱' || to_char(min(cost_price), v_money) || ')'
+                else 'Imported from CSV' end
+      from added group by store_id;
+  elsif tg_op = 'DELETE' then
+    if exists (select 1 from public.stores where id = old.store_id) then   -- not when the whole store goes
+      insert into public.history (store_id, user_id, type, name, detail)
+      values (old.store_id, v_uid, 'remove', old.name, 'Product deleted');
+    end if;
+  else
+    insert into public.history (store_id, user_id, type, name, detail)
+    select new.store_id, v_uid, 'edit', new.name, d from (values
+      (case when new.name       is distinct from old.name       then 'Renamed from ' || old.name end),
+      (case when new.price      is distinct from old.price      then 'Price ₱' || to_char(old.price, v_money) || ' → ₱' || to_char(new.price, v_money) end),
+      (case when new.cost_price is distinct from old.cost_price then 'Cost ₱' || to_char(old.cost_price, v_money) || ' → ₱' || to_char(new.cost_price, v_money) end),
+      (case when new.category   is distinct from old.category   then 'Category ' || old.category || ' → ' || new.category end)
+    ) x(d) where d is not null;
+  end if;
+  return null;
+end $$;
+revoke all on function public.log_product_change() from public, anon, authenticated;
+drop trigger if exists log_added on public.products;
+create trigger log_added after insert on public.products
+  referencing new table as added for each statement execute function public.log_product_change();
+drop trigger if exists log_edited on public.products;
+create trigger log_edited after update on public.products for each row
+  when (old.name is distinct from new.name or old.price is distinct from new.price
+     or old.cost_price is distinct from new.cost_price or old.category is distinct from new.category)
+  execute function public.log_product_change();
+drop trigger if exists log_deleted on public.products;
+create trigger log_deleted after delete on public.products
+  for each row execute function public.log_product_change();
+
 -- A store owner may change only the store's name and receipt settings.
 -- The plan and trial dates can be changed only from the server (service_role).
 revoke insert, update, delete, truncate on public.stores from anon, authenticated;
