@@ -50,6 +50,16 @@ select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quan
 select t_assert((select needs_review from sales where id=:'late'), 'Sale arriving after its shift closed is flagged');
 reset role;
 
+-- ===== owner: subscription fields =====
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a'; set role authenticated;
+update stores set name='Renamed Store', settings='{"shopName":"Renamed"}' where id=:'st';
+select t_assert((select name='Renamed Store' and settings->>'shopName'='Renamed' from stores where id=:'st'), 'Owner can change the store name and receipt settings');
+select t_assert(t_fails(format($q$update stores set plan='pro' where id=%L$q$, :'st')), 'Owner cannot change their own plan');
+select t_assert(t_fails(format($q$update stores set trial_ends_at=now()+interval '10 years' where id=%L$q$, :'st')), 'Owner cannot extend their own trial');
+select t_assert(t_fails(format($q$delete from stores where id=%L$q$, :'st')), 'Owner cannot delete the store row directly');
+select t_assert((select create_store('Second Shop') is not null), 'Creating a store still works');
+reset role;
+
 -- ===== owner: purchase orders =====
 set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a'; set role authenticated;
 select mark_sale_reviewed(:'o2');

@@ -725,6 +725,11 @@ begin
   end loop;
 end $$;
 
+-- A store owner may change only the store's name and receipt settings.
+-- The plan and trial dates can be changed only from the server (service_role).
+revoke insert, update, delete, truncate on public.stores from anon, authenticated;
+grant update (name, settings) on public.stores to authenticated;
+
 -- ---------- 8. realtime ----------
 do $$
 begin
