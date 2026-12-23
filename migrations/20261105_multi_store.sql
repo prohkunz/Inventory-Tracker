@@ -6,7 +6,7 @@
 --   * every data table gets store_id; RLS is by store membership + role
 --   * existing data is moved into one store per existing account (no data lost)
 --   * stock-changing actions become atomic server functions:
---       record_sale_v3, void_sale, receive_po, adjust_stock
+--       record_sale_v3, void_sale, save_po, receive_po, adjust_stock
 --   * record_sale_v2 stays as a thin wrapper so older app versions still
 --     sync their offline queue during the rollout
 --   * deleting a staff login no longer deletes the sales they rang up
@@ -120,6 +120,9 @@ begin
                    t, t || '_user_id_fkey');
   end loop;
 end $$;
+
+-- why a sale was flagged needs_review (shown in the Sales list)
+alter table public.sales add column if not exists review_reason text not null default '';
 
 -- ---------- 4. indexes ----------
 
@@ -340,7 +343,11 @@ end $$;
 
 -- ---------- 7. atomic stock functions ----------
 
--- record_sale_v3: same behaviour as v2, scoped to a store, works for cashiers
+-- record_sale_v3: scoped to a store, works for cashiers.
+-- The server checks the arithmetic itself instead of trusting the device.
+-- Online: anything that doesn't add up is refused, so the cashier can fix it.
+-- Offline (p_offline): the goods and cash already changed hands, so the sale is
+-- always kept and flagged needs_review with the reason, never thrown away.
 create or replace function public.record_sale_v3(
   p_store_id uuid, p_items jsonb, p_payments jsonb,
   p_discount numeric default 0, p_discount_note text default '', p_note text default '',
@@ -354,7 +361,10 @@ declare
   v_subtotal numeric(12,2) := 0; v_total numeric(12,2) := 0; v_count integer := 0;
   v_paid numeric(12,2) := 0; v_tendered numeric(12,2); v_change numeric(12,2) := 0;
   v_method text; v_summary text; v_pay_count int := 0;
-  v_at timestamptz := now(); v_shift uuid := null; v_review boolean := false;
+  v_at timestamptz := now(); v_shift uuid := null; v_shift_status text; v_why text[] := '{}';
+  v_discount numeric(12,2); v_expected numeric; v_short record; v_ids uuid[];
+  v_cash numeric(12,2) := 0; v_excess numeric(12,2) := 0; v_take numeric(12,2);
+  v_amt numeric(12,2); v_tend numeric(12,2);
 begin
   if v_uid is null then raise exception 'Not authenticated'; end if;
   if not public.is_store_member(p_store_id) then raise exception 'Not a member of this store'; end if;
@@ -371,55 +381,87 @@ begin
     v_at := least(p_sold_at, now());
   end if;
   if p_shift_id is not null then
-    select id into v_shift from public.cash_shifts where id = p_shift_id and store_id = p_store_id;
+    -- share lock: the shift can't be closed halfway through this sale
+    select id, status into v_shift, v_shift_status from public.cash_shifts
+     where id = p_shift_id and store_id = p_store_id for share;
+    if v_shift_status = 'closed' then v_why := v_why || 'arrived after its cash shift was closed'::text; end if;
   end if;
+
+  -- lock every product in one fixed order, so two tills selling the same items can't deadlock
+  select array_agg(distinct (i->>'product_id')::uuid) into v_ids from jsonb_array_elements(p_items) i
+   where not coalesce((i->>'is_custom')::boolean, false);
+  perform 1 from public.products where store_id = p_store_id and id = any(v_ids) order by id for update;
 
   for v_item in select * from jsonb_array_elements(p_items) loop
     v_qty := (v_item->>'quantity')::integer;
     v_is_custom := coalesce((v_item->>'is_custom')::boolean, false);
     if v_qty is null or v_qty <= 0 then raise exception 'Invalid quantity in cart'; end if;
-    if coalesce((v_item->>'line_total')::numeric, -1) < 0 or coalesce((v_item->>'unit_price')::numeric, -1) < 0 then
+    if not coalesce((v_item->>'line_total')::numeric between 0 and 999999999, false)
+       or not coalesce((v_item->>'unit_price')::numeric between 0 and 999999999, false)
+       or not coalesce((v_item->>'line_discount')::numeric, 0) between 0 and 999999999 then
       raise exception 'Invalid price in cart';
     end if;
-    if not v_is_custom then
-      v_pid := (v_item->>'product_id')::uuid;
-      select id, name, quantity into v_prod from public.products
-       where id = v_pid and store_id = p_store_id for update;      -- lock: two tills can't oversell
-      if v_prod.id is null then raise exception 'Product no longer exists'; end if;
-      if v_prod.quantity < v_qty then
-        if p_offline then v_review := true;
-        else raise exception 'Not enough stock for %', v_prod.name; end if;
-      end if;
+    v_expected := greatest(0, (v_item->>'unit_price')::numeric * v_qty - coalesce((v_item->>'line_discount')::numeric, 0));
+    if abs((v_item->>'line_total')::numeric - v_expected) > 0.011 then
+      if p_offline then v_why := v_why || ('line total does not match price for ' || coalesce(v_item->>'name', 'an item'));
+      else raise exception 'Line total does not match price x quantity for %', coalesce(v_item->>'name', 'an item'); end if;
+    end if;
+    if not v_is_custom and not exists (select 1 from public.products
+         where id = (v_item->>'product_id')::uuid and store_id = p_store_id) then
+      if p_offline then v_why := v_why || (coalesce(v_item->>'name', 'a product') || ' was deleted before this sale synced');
+      else raise exception 'Product no longer exists'; end if;
     end if;
     v_subtotal := v_subtotal + (v_item->>'line_total')::numeric;
     v_count := v_count + v_qty;
   end loop;
 
-  if coalesce(p_discount, 0) < 0 then raise exception 'Invalid discount'; end if;
-  v_total := greatest(0, v_subtotal - coalesce(p_discount, 0));
+  -- stock check per product, adding up lines that repeat the same product
+  for v_short in
+    select p.name, p.quantity, sum((i->>'quantity')::integer) as wanted
+      from jsonb_array_elements(p_items) i
+      join public.products p on p.id = (i->>'product_id')::uuid and p.store_id = p_store_id
+     where not coalesce((i->>'is_custom')::boolean, false)
+     group by p.id, p.name, p.quantity having p.quantity < sum((i->>'quantity')::integer)
+  loop
+    if p_offline then v_why := v_why || ('oversold ' || v_short.name || ' (had ' || v_short.quantity || ', sold ' || v_short.wanted || ')');
+    else raise exception 'Not enough stock for %', v_short.name; end if;
+  end loop;
+
+  if not coalesce(p_discount, 0) between 0 and 999999999 then raise exception 'Invalid discount'; end if;
+  if coalesce(p_discount, 0) > v_subtotal + 0.011 then
+    if p_offline then v_why := v_why || 'discount was larger than the sale'::text;
+    else raise exception 'Discount is larger than the sale'; end if;
+  end if;
+  v_discount := least(coalesce(p_discount, 0), v_subtotal);
+  v_total := v_subtotal - v_discount;
 
   for v_pay in select * from jsonb_array_elements(p_payments) loop
-    if coalesce((v_pay->>'amount')::numeric, -1) < 0 then raise exception 'Invalid payment amount'; end if;
+    if not coalesce((v_pay->>'amount')::numeric between 0 and 999999999, false) then raise exception 'Invalid payment amount'; end if;
     v_paid := v_paid + (v_pay->>'amount')::numeric;
     v_pay_count := v_pay_count + 1;
-    if v_pay_count = 1 then
-      v_method := v_pay->>'method';
-      if (v_pay->>'tendered') is not null then v_tendered := (v_pay->>'tendered')::numeric; end if;
-    end if;
+    if v_pay_count = 1 then v_method := v_pay->>'method'; end if;
+    if v_pay->>'method' = 'cash' then v_cash := v_cash + (v_pay->>'amount')::numeric; end if;
   end loop;
   if v_paid + 0.005 < v_total then
-    raise exception 'Payment total (%) is less than sale total (%)', v_paid, v_total;
+    if p_offline then v_why := v_why || ('paid ' || v_paid || ' of ' || v_total);
+    else raise exception 'Payment total (%) is less than sale total (%)', v_paid, v_total; end if;
   end if;
-  v_change := greatest(0, v_paid - v_total);
+  -- cash above the total is change, not drawer money; anything else can't be over-paid
+  v_excess := greatest(0, v_paid - v_total);
+  if v_excess > v_cash + 0.011 then
+    if p_offline then v_why := v_why || ('paid ' || v_paid || ' for a total of ' || v_total);
+    else raise exception 'Payments (%) are more than the sale total (%)', v_paid, v_total; end if;
+  end if;
   v_summary := case when v_pay_count > 1 then 'split' else v_method end;
 
   begin
     insert into public.sales
       (store_id, user_id, subtotal, discount, discount_note, total, payment, tendered, change_amt,
-       item_count, note, status, created_at, client_key, shift_id, needs_review)
+       item_count, note, status, created_at, client_key, shift_id, needs_review, review_reason)
     values
-      (p_store_id, v_uid, v_subtotal, coalesce(p_discount,0), coalesce(p_discount_note,''), v_total, v_summary,
-       v_tendered, v_change, v_count, coalesce(p_note,''), 'completed', v_at, p_client_key, v_shift, v_review)
+      (p_store_id, v_uid, v_subtotal, v_discount, coalesce(p_discount_note,''), v_total, v_summary,
+       null, 0, v_count, coalesce(p_note,''), 'completed', v_at, p_client_key, v_shift,
+       cardinality(v_why) > 0, array_to_string(v_why, '; '))
     returning id into v_sale_id;
   exception when unique_violation then
     select id into v_sale_id from public.sales where store_id = p_store_id and client_key = p_client_key;
@@ -444,22 +486,31 @@ begin
       select id, name, sku, cost_price into v_prod from public.products where id = v_pid and store_id = p_store_id;
       insert into public.sale_items (store_id, sale_id, user_id, product_id, name, sku, quantity,
                                      unit_price, unit_cost, line_discount, line_total, is_custom)
-      values (p_store_id, v_sale_id, v_uid, v_prod.id, v_prod.name, coalesce(v_prod.sku,''), v_qty,
+      values (p_store_id, v_sale_id, v_uid, v_prod.id, coalesce(v_prod.name, v_item->>'name', 'Deleted product'),
+              coalesce(v_prod.sku, v_item->>'sku', ''), v_qty,
               (v_item->>'unit_price')::numeric,
               coalesce((v_item->>'unit_cost')::numeric, v_prod.cost_price, 0),
               coalesce((v_item->>'line_discount')::numeric,0), (v_item->>'line_total')::numeric, false);
       update public.products set quantity = quantity - v_qty where id = v_prod.id and store_id = p_store_id;
       insert into public.history (store_id, user_id, type, name, detail, delta, price_snapshot, cost_snapshot, created_at)
-      values (p_store_id, v_uid, 'sale', v_prod.name, 'Sold ' || v_qty || ' (POS)', -v_qty,
+      values (p_store_id, v_uid, 'sale', coalesce(v_prod.name, v_item->>'name', 'Deleted product'),
+              'Sold ' || v_qty || case when v_prod.id is null then ' (POS, product deleted)' else ' (POS)' end,
+              case when v_prod.id is null then 0 else -v_qty end,
               (v_item->>'unit_price')::numeric, coalesce((v_item->>'unit_cost')::numeric, v_prod.cost_price, 0), v_at);
     end if;
   end loop;
 
   for v_pay in select * from jsonb_array_elements(p_payments) loop
+    v_amt := (v_pay->>'amount')::numeric; v_tend := null;
+    if v_pay->>'method' = 'cash' then
+      v_tend := greatest(coalesce((v_pay->>'tendered')::numeric, v_amt), v_amt);
+      v_take := least(v_excess, v_amt); v_amt := v_amt - v_take; v_excess := v_excess - v_take;
+      v_tendered := coalesce(v_tendered, 0) + v_tend; v_change := v_change + (v_tend - v_amt);
+    end if;
     insert into public.payments (store_id, sale_id, user_id, method, amount, tendered, change_amt, reference)
-    values (p_store_id, v_sale_id, v_uid, v_pay->>'method', (v_pay->>'amount')::numeric,
-            (v_pay->>'tendered')::numeric, (v_pay->>'change')::numeric, coalesce(v_pay->>'reference',''));
+    values (p_store_id, v_sale_id, v_uid, v_pay->>'method', v_amt, v_tend, v_tend - v_amt, coalesce(v_pay->>'reference',''));
   end loop;
+  update public.sales set tendered = v_tendered, change_amt = v_change where id = v_sale_id;
 
   return v_sale_id;
 end $$;
@@ -492,7 +543,7 @@ begin
   if not public.is_store_manager(v_sale.store_id) then raise exception 'Only an owner or manager can void sales'; end if;
   if v_sale.status = 'void' then raise exception 'Sale is already voided'; end if;
 
-  for v_item in select * from public.sale_items where sale_id = p_sale_id loop
+  for v_item in select * from public.sale_items where sale_id = p_sale_id order by product_id loop
     if v_item.product_id is not null then
       update public.products set quantity = quantity + v_item.quantity
        where id = v_item.product_id and store_id = v_sale.store_id;
@@ -521,7 +572,7 @@ begin
   select coalesce(s.name, v_po.supplier_name, 'supplier') into v_sup
     from (select 1) x left join public.suppliers s on s.id = v_po.supplier_id;
 
-  for v_line in select * from public.purchase_order_items where po_id = p_po_id and product_id is not null loop
+  for v_line in select * from public.purchase_order_items where po_id = p_po_id and product_id is not null order by product_id loop
     update public.products
        set quantity = quantity + v_line.quantity_ordered, cost_price = v_line.unit_cost
      where id = v_line.product_id and store_id = v_po.store_id
@@ -556,6 +607,106 @@ begin
   return v_new;
 end $$;
 
+-- owner/manager has looked at a flagged sale; the reason stays on record
+create or replace function public.mark_sale_reviewed(p_sale_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_store uuid;
+begin
+  select store_id into v_store from public.sales where id = p_sale_id;
+  if v_store is null or not public.is_store_manager(v_store) then raise exception 'Only an owner or manager can review sales'; end if;
+  update public.sales set needs_review = false where id = p_sale_id;
+end $$;
+
+-- create or edit a draft purchase order with all its lines in one transaction
+create or replace function public.save_po(
+  p_store_id uuid, p_po_id uuid, p_supplier_id uuid, p_notes text, p_lines jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid := p_po_id; v_sup text; v_status text; l jsonb; v_qty numeric; v_cost numeric; v_pid uuid;
+begin
+  if not public.is_store_manager(p_store_id) then raise exception 'Only an owner or manager can save purchase orders'; end if;
+  select name into v_sup from public.suppliers where id = p_supplier_id and store_id = p_store_id;
+  if v_sup is null then raise exception 'Supplier not found'; end if;
+  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) < 1 then raise exception 'Add at least one line item'; end if;
+
+  if v_id is null then
+    insert into public.purchase_orders (store_id, user_id, supplier_id, supplier_name, status, notes)
+      values (p_store_id, auth.uid(), p_supplier_id, v_sup, 'draft', coalesce(p_notes,'')) returning id into v_id;
+  else
+    select status into v_status from public.purchase_orders where id = v_id and store_id = p_store_id for update;
+    if v_status is null then raise exception 'Purchase order not found'; end if;
+    if v_status = 'received' then raise exception 'This purchase order was already received'; end if;
+    update public.purchase_orders set supplier_id = p_supplier_id, supplier_name = v_sup, notes = coalesce(p_notes,'') where id = v_id;
+    delete from public.purchase_order_items where po_id = v_id;
+  end if;
+
+  for l in select * from jsonb_array_elements(p_lines) loop
+    v_qty := (l->>'quantity')::numeric; v_cost := coalesce((l->>'unit_cost')::numeric, 0); v_pid := (l->>'product_id')::uuid;
+    if not coalesce(v_qty between 1 and 1000000 and v_qty = trunc(v_qty), false) then raise exception 'Quantities must be whole numbers above 0'; end if;
+    if not v_cost between 0 and 999999999 then raise exception 'Invalid unit cost'; end if;
+    if v_pid is not null and not exists (select 1 from public.products where id = v_pid and store_id = p_store_id) then
+      raise exception '% is no longer in the inventory', coalesce(l->>'name', 'A product');
+    end if;
+    insert into public.purchase_order_items (store_id, po_id, user_id, product_id, name, sku, quantity_ordered, unit_cost)
+      values (p_store_id, v_id, auth.uid(), v_pid, coalesce(nullif(l->>'name',''), 'Custom'), coalesce(l->>'sku',''), v_qty::integer, v_cost);
+  end loop;
+  return v_id;
+end $$;
+
+-- ---------- finished records stay finished ----------
+-- A received purchase order can't become a draft again (its stock would be added twice).
+create or replace function public.guard_received_po()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    -- still allowed when the whole store is being deleted
+    if old.status = 'received' and exists (select 1 from public.stores where id = old.store_id) then
+      raise exception 'A received purchase order is a stock record and cannot be deleted';
+    end if;
+    return old;
+  end if;
+  if old.status = 'received' and new.status is distinct from 'received' then
+    raise exception 'This purchase order was already received';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_received on public.purchase_orders;
+create trigger guard_received before update or delete on public.purchase_orders
+  for each row execute function public.guard_received_po();
+
+-- Closing a cash shift: the server works out the expected cash itself.
+-- After closing, the count can't be changed.
+create or replace function public.guard_cash_shift()
+returns trigger language plpgsql set search_path = public as $$
+declare v_sales numeric; v_moves numeric;
+begin
+  if old.status = 'closed' then
+    -- clearing user_id (that login was deleted) is the only change allowed
+    if (to_jsonb(new) - 'user_id') is distinct from (to_jsonb(old) - 'user_id') then
+      raise exception 'This cash shift is closed and can no longer be changed';
+    end if;
+    return new;
+  end if;
+  if new.opening_float is distinct from old.opening_float or new.drawer_id is distinct from old.drawer_id
+     or new.opened_at is distinct from old.opened_at or new.store_id is distinct from old.store_id then
+    raise exception 'The opening float and start of a shift cannot be changed';
+  end if;
+  if new.status = 'closed' then
+    if not coalesce(new.counted_cash between 0 and 999999999, false) then raise exception 'Enter the counted cash'; end if;
+    select coalesce(sum(p.amount), 0) into v_sales from public.payments p join public.sales s on s.id = p.sale_id
+     where s.shift_id = old.id and s.status <> 'void' and p.method = 'cash';
+    select coalesce(sum(case when type = 'in' then amount else -amount end), 0) into v_moves
+      from public.cash_movements where shift_id = old.id;
+    new.expected_cash := round(old.opening_float + v_sales + v_moves, 2);
+    new.counted_cash  := round(new.counted_cash, 2);
+    new.variance      := new.counted_cash - new.expected_cash;
+    new.closed_at     := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_shift on public.cash_shifts;
+create trigger guard_shift before update on public.cash_shifts
+  for each row execute function public.guard_cash_shift();
+
 -- function permissions: signed-in users only (each function checks the store itself)
 do $$
 declare f text;
@@ -566,7 +717,8 @@ begin
     'public.remove_member(uuid,uuid)',
     'public.record_sale_v3(uuid,jsonb,jsonb,numeric,text,text,uuid,uuid,timestamptz,boolean)',
     'public.record_sale_v2(jsonb,jsonb,numeric,text,text,uuid,uuid,timestamptz,boolean)',
-    'public.void_sale(uuid,text)', 'public.receive_po(uuid)', 'public.adjust_stock(uuid,integer,text)'
+    'public.void_sale(uuid,text)', 'public.mark_sale_reviewed(uuid)',
+    'public.save_po(uuid,uuid,uuid,text,jsonb)', 'public.receive_po(uuid)', 'public.adjust_stock(uuid,integer,text)'
   ] loop
     execute 'revoke all on function ' || f || ' from public, anon';
     execute 'grant execute on function ' || f || ' to authenticated';
