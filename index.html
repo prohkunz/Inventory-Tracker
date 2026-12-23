@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Inventory" />
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <style>
   :root {
     --bg:#1a1714; --panel:#23201c; --panel2:#2c2823; --line:#3a352e;
@@ -948,6 +948,8 @@
   function money(n) {
     return (Number(n) || 0).toLocaleString("en-PH", { style: "currency", currency: "PHP" });
   }
+  // whole centavos, so the screen, the receipt and the database always add up the same
+  function r2(n) { return Math.round((Number(n) || 0) * 100 + 1e-7) / 100; }
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -989,9 +991,22 @@
   }
 
   /* ---------- data loading ---------- */
+  // The server returns at most 1,000 rows per request, so read in pages until done.
+  // makeQuery must return a fresh query with a fixed order each time.
+  async function fetchAll(makeQuery) {
+    var out = [], PAGE = 1000;
+    while (true) {
+      var r = await makeQuery().range(out.length, out.length + PAGE - 1);
+      if (r.error) return { error: r.error };
+      out = out.concat(r.data || []);
+      if ((r.data || []).length < PAGE) return { data: out, error: null };
+    }
+  }
   async function loadAll() {
     setSync("busy");
-    var pRes = await sb.from("products").select("*").order("created_at", { ascending: false });
+    var pRes = await fetchAll(function () {
+      return sb.from("products").select("*").order("created_at", { ascending: false }).order("id");
+    });
     var hRes = await sb.from("history").select("*")
       .order("created_at", { ascending: false }).limit(HISTORY_CAP);
     var heldRes = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
@@ -1000,7 +1015,7 @@
     }
     state.products = (pRes.data || []).map(fromRow);
     state.history = (hRes.data || []).map(fromHistoryRow);
-    state.held = heldRes.error ? [] : (heldRes.data || []);
+    state.held = heldRes.error ? [] : withoutPaid(heldRes.data || []);
     renderHeldBadge();
     setSync("ok");
     render();
@@ -1076,7 +1091,10 @@
     var lv = document.getElementById("f_lowStock").value;
 
     if (!name) { errEl.textContent = "Product needs a name."; return; }
+    var dup = sku && findBySku(sku);
+    if (dup) { errEl.textContent = 'Barcode/SKU ' + sku + ' is already used by "' + dup.name + '".'; return; }
     var qty = Number(qv);
+    if (qv !== "" && !Number.isInteger(qty)) { errEl.textContent = "Quantity must be a whole number."; return; }
     if (qv === "" || isNaN(qty) || qty < 0) { errEl.textContent = "Enter a valid quantity."; return; }
     var price = Number(pv);
     if (pv === "" || isNaN(price) || price < 0) { errEl.textContent = "Enter a valid selling price."; return; }
@@ -1244,9 +1262,14 @@
       if (state.cart[i].lineId === lineId) return state.cart[i];
     return null;
   }
+  // While a sale is being sent, the cart must stay exactly as it was charged.
+  function cartLocked() {
+    if (state.completing) toast("Finishing the current sale\u2026");
+    return !!state.completing;
+  }
   function addToCart(productId) {
     var p = findProduct(productId);
-    if (!p) return;
+    if (!p || cartLocked()) return;
     var current = cartQty(productId);
     if (p.quantity - current <= 0) {
       toast(p.name + " — no more stock available");
@@ -1266,15 +1289,17 @@
     renderPOS();
   }
   function addCustomToCart(name, price) {
+    if (cartLocked()) return;
     state.cart.push({
       lineId: newLineId(), productId: null, name: name, sku: "",
-      quantity: 1, unitPrice: price, unitCost: 0,
+      quantity: 1, unitPrice: r2(price), unitCost: 0,
       lineDiscount: 0, isCustom: true
     });
     cartChanged();
     renderPOS();
   }
   function lineChange(lineId, delta) {
+    if (cartLocked()) return;
     var line = findCartLine(lineId);
     if (!line) return;
     var next = line.quantity + delta;
@@ -1296,15 +1321,16 @@
     renderPOS();
   }
   function lineRemove(lineId) {
+    if (cartLocked()) return;
     state.cart = state.cart.filter(function (c) { return c.lineId !== lineId; });
     cartChanged();
     renderPOS();
   }
   function lineSetDiscount(lineId, amount) {
     var line = findCartLine(lineId);
-    if (!line) return;
-    var max = line.quantity * line.unitPrice;
-    line.lineDiscount = Math.max(0, Math.min(amount, max));
+    if (!line || cartLocked()) return;
+    var max = r2(line.quantity * line.unitPrice);
+    line.lineDiscount = r2(Math.max(0, Math.min(amount, max)));
     cartChanged();
     renderPOS();
   }
@@ -1313,14 +1339,15 @@
      discounts are clamped to what is left in the cart. */
   function cartChanged() {
     state.cart.forEach(function (l) {
-      var max = l.quantity * l.unitPrice;
+      var max = r2(l.quantity * l.unitPrice);
       if ((l.lineDiscount || 0) > max) l.lineDiscount = max;
     });
     var sub = cartSubtotal();
-    if ((state.saleDiscount || 0) > sub) state.saleDiscount = +sub.toFixed(2);
+    if ((state.saleDiscount || 0) > sub) state.saleDiscount = sub;
     if (state.payments.length) {
       state.payments = [];
       state.payTendered = "";
+      state.payReference = "";
       toast("Cart changed \u2014 please enter the payment again");
     }
   }
@@ -1331,27 +1358,34 @@
     state.payments = [];
     state.activePayMethod = "cash";
     state.payTendered = "";
+    state.payReference = "";
     state.heldId = null;
     renderPOS();
   }
 
   function cartLineTotal(line) {
-    return Math.max(0, line.quantity * line.unitPrice - (line.lineDiscount || 0));
+    return r2(Math.max(0, line.quantity * line.unitPrice - (line.lineDiscount || 0)));
   }
   function cartSubtotal() {
-    return state.cart.reduce(function (s, l) { return s + cartLineTotal(l); }, 0);
+    return r2(state.cart.reduce(function (s, l) { return s + cartLineTotal(l); }, 0));
   }
   function cartTotal() {
-    return Math.max(0, cartSubtotal() - (state.saleDiscount || 0));
+    return r2(Math.max(0, cartSubtotal() - (state.saleDiscount || 0)));
   }
   function paymentsTotal() {
-    return state.payments.reduce(function (s, p) { return s + p.amount; }, 0);
+    return r2(state.payments.reduce(function (s, p) { return s + p.amount; }, 0));
   }
   function amountRemaining() {
     return Math.max(0, cartTotal() - paymentsTotal());
   }
 
   async function completeSale() {
+    if (state.completing) return;            // ignore double taps while a sale is in flight
+    state.completing = true;
+    try { await sendSale(); }
+    finally { state.completing = false; }
+  }
+  async function sendSale() {
     if (state.cart.length === 0) return;
     var total = cartTotal();
     var paid = paymentsTotal();
@@ -1382,8 +1416,6 @@
       return obj;
     });
 
-    if (state.completing) return;            // ignore double taps while a sale is in flight
-    state.completing = true;
     setSync("busy");
     var btn = document.getElementById("completeSaleBtn");
     if (btn) btn.disabled = true;
@@ -1409,7 +1441,6 @@
       saleId = out.id;
     } else if (out.retry) {
       if (!queueAdd(entry)) {
-        state.completing = false;
         if (btn) btn.disabled = false;
         setSync("off");
         toast("Can't save this sale on the device (storage full). Free some space and try again.");
@@ -1419,14 +1450,11 @@
       saleId = "pending-" + entry.key;
       applyLocalStock(entry);
     } else {
-      state.completing = false;
       if (btn) btn.disabled = false;
       setSync("off");
       toast("Sale failed: " + out.message);
       return;
     }
-    state.completing = false;
-    if (btn) btn.disabled = false;
     state.rangeCache = null;   // a new sale exists: reports must re-read the period
 
     // If this was a held sale, remove the held record (queued sales do it after syncing)
@@ -1436,7 +1464,7 @@
         state.held = (state.held || []).filter(function (h) { return h.id !== hid; });
         renderHeldBadge();
       } else {
-        try { await sb.from("held_sales").delete().eq("id", state.heldId); } catch (e) {}
+        await finishHeld(state.heldId);
       }
     }
 
@@ -1464,6 +1492,7 @@
     };
 
     clearCart();
+    state.completing = false;                // cart is empty: ready for the next customer
     if (queued) {
       setSync("off");
       updateQueueBadge();
@@ -1481,9 +1510,33 @@
     }
   }
 
-  /* ---------- held sales ---------- */
+  /* ---------- held sales ----------
+     Once a held sale is paid its held copy must go, or it could be rung up again.
+     If deleting fails (connection drop) it is hidden here and retried on the next load. */
+  function paidHeldKey() { return "inv.paidheld.v1." + user.id; }
+  function paidHeld() {
+    try { var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]"); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function setPaidHeld(a) { try { localStorage.setItem(paidHeldKey(), JSON.stringify(a)); } catch (e) {} }
+  function forgetPaidHeld(id) { setPaidHeld(paidHeld().filter(function (x) { return x !== id; })); }
+  async function finishHeld(id) {
+    forgetPaidHeld(id);
+    setPaidHeld(paidHeld().concat([id]));
+    var res;
+    try { res = await sb.from("held_sales").delete().eq("id", id); } catch (e) { res = { error: e }; }
+    if (!res.error) forgetPaidHeld(id);
+  }
+  function withoutPaid(rows) {
+    var paid = paidHeld();
+    var waiting = qRead().map(function (e) { return e.heldId; });   // paid offline, not synced yet
+    paid.forEach(function (id) {
+      if (rows.some(function (h) { return h.id === id; })) finishHeld(id); else forgetPaidHeld(id);
+    });
+    return rows.filter(function (h) { return paid.indexOf(h.id) < 0 && waiting.indexOf(h.id) < 0; });
+  }
   async function holdSale() {
-    if (state.cart.length === 0) return;
+    if (state.cart.length === 0 || cartLocked()) return;
     var label = prompt("Label this held sale (optional):", "") || "";
     setSync("busy");
     var payload = {
@@ -1507,7 +1560,7 @@
   async function loadHeld() {
     var res = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
     if (res.error) return;
-    state.held = res.data || [];
+    state.held = withoutPaid(res.data || []);
     renderHeldBadge();
   }
   function renderHeldBadge() {
@@ -1521,6 +1574,7 @@
     }
   }
   function resumeHeld(heldId) {
+    if (cartLocked()) return;
     var h = state.held.find(function (x) { return x.id === heldId; });
     if (!h) return;
     if (state.cart.length > 0 &&
@@ -1549,6 +1603,7 @@
     state.payments = [];
     state.activePayMethod = "cash";
     state.payTendered = "";
+    state.payReference = "";
     state.heldId = h.id;
     document.getElementById("heldOverlay").classList.add("hidden");
     renderPOS();
@@ -1586,6 +1641,7 @@
 
   /* ---------- payments (split-tender) ---------- */
   function addPayment(method, amount, tendered, reference) {
+    if (cartLocked()) return;
     state.payments.push({
       id: newLineId(),
       method: method,
@@ -1594,9 +1650,11 @@
       reference: reference || ""
     });
     state.payTendered = "";
+    state.payReference = "";   // a reference belongs to one payment only
     renderCart();
   }
   function removePayment(payId) {
+    if (cartLocked()) return;
     state.payments = state.payments.filter(function (p) { return p.id !== payId; });
     renderCart();
   }
@@ -1606,7 +1664,7 @@
     var headers = ["Name","SKU","Category","Quantity","Unit Price","Cost Price",
       "Margin per Unit","Line Value","Line Margin","Low Stock Threshold","Date Added"];
     var cell = function (v) {
-      var s = String(v == null ? "" : v);
+      var s = csvGuard(v);
       return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     var lines = [headers.join(",")];
@@ -1626,6 +1684,12 @@
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
   }
+  // Excel runs a cell that starts with = + - or @ as a formula: a leading ' makes it plain text
+  function csvGuard(v) {
+    var s = String(v == null ? "" : v);
+    return /^[=+\-@\t\r]/.test(s) && isNaN(Number(s)) ? "'" + s : s;
+  }
+  function csvUnguard(s) { return /^'[=+\-@]/.test(s) ? s.slice(1) : s; }
   function parseCSV(text) {
     var rows = [], row = [], field = "", inQ = false, i = 0, c;
     text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
@@ -1661,29 +1725,38 @@
       if (iName < 0 || iQty < 0 || iPrice < 0) {
         alert("CSV must include at least Name, Quantity, and Unit Price columns."); return;
       }
-      var batch = [];
+      var batch = [], seen = {}, skipped = [];
+      state.products.forEach(function (p) { if (p.sku) seen[p.sku.toLowerCase()] = true; });
       for (var r = 1; r < rows.length; r++) {
         var row = rows[r];
         var name = (row[iName] || "").trim();
         if (!name) continue;
+        var skuV = iSku >= 0 ? csvUnguard((row[iSku] || "").trim()) : "";
+        // a barcode can belong to one product only, otherwise a scan picks the wrong one
+        if (skuV && seen[skuV.toLowerCase()]) { skipped.push(name); continue; }
+        if (skuV) seen[skuV.toLowerCase()] = true;
         batch.push({
-          user_id: user.id, name: name,
-          sku: iSku >= 0 ? (row[iSku] || "").trim() : "",
+          user_id: user.id, name: csvUnguard(name),
+          sku: skuV,
           category: iCat >= 0 && (row[iCat] || "").trim() ? row[iCat].trim() : "Uncategorized",
-          quantity: Math.max(0, Number(row[iQty]) || 0),
+          quantity: Math.max(0, Math.round(Number(row[iQty]) || 0)),
           price: Math.max(0, Number(row[iPrice]) || 0),
           cost_price: iCost >= 0 ? Math.max(0, Number(row[iCost]) || 0) : 0,
-          low_stock: iLow >= 0 && row[iLow] !== "" ? Math.max(0, Number(row[iLow]) || 0) : 5
+          low_stock: iLow >= 0 && row[iLow] !== "" ? Math.max(0, Math.round(Number(row[iLow]) || 0)) : 5
         });
       }
-      if (!batch.length) { alert("No valid rows found."); return; }
+      var skipMsg = skipped.length
+        ? skipped.length + " skipped because the barcode/SKU already exists: " +
+          skipped.slice(0, 5).join(", ") + (skipped.length > 5 ? "\u2026" : "")
+        : "";
+      if (!batch.length) { alert(skipMsg ? "Nothing imported. " + skipMsg : "No valid rows found."); return; }
       setSync("busy");
       var res = await sb.from("products").insert(batch);
       if (res.error) { setSync("off"); alert("Import failed."); return; }
       await logEntry({ type: "add", name: batch.length + " products", detail: "Imported from CSV" });
       setSync("ok");
       await loadAll();
-      alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + ".");
+      alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + "." + (skipMsg ? "\n\n" + skipMsg : ""));
     };
     reader.readAsText(file);
   }
@@ -1879,7 +1952,7 @@
     var subtotal = cartSubtotal();
     var total = cartTotal();
     var paid = paymentsTotal();
-    var remaining = Math.max(0, total - paid);
+    var remaining = r2(Math.max(0, total - paid));
     var saleDiscount = Number(state.saleDiscount) || 0;
 
     // ---- cart lines ----
@@ -2100,6 +2173,7 @@
   }
 
   function promptSaleDiscount() {
+    if (cartLocked()) return;
     var current = state.saleDiscount || 0;
     var subtotal = cartSubtotal();
     var prompt1 = 'Discount amount in ₱ (or end with % for percent of subtotal).\n' +
@@ -2122,8 +2196,8 @@
       if (isNaN(pct) || pct < 0 || pct > 100) { toast("Invalid percent"); return; }
       amount = +(subtotal * pct / 100).toFixed(2);
     } else {
-      amount = Number(input);
-      if (isNaN(amount) || amount < 0) { toast("Invalid amount"); return; }
+      amount = r2(input);
+      if (isNaN(Number(input)) || amount < 0) { toast("Invalid amount"); return; }
     }
     if (amount > subtotal) {
       toast("Discount can't exceed subtotal"); return;
@@ -2432,17 +2506,27 @@
   }
 
   /* ---------- realtime ---------- */
+  // A 5-item sale sends 5 changes: refresh once. Wait while someone is editing a
+  // product row or a sale is being sent, so their typing isn't wiped.
+  var reloadTimer = null;
+  function productsChanged() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(function () {
+      if (state.editingId || state.completing) return productsChanged();
+      loadAll();
+    }, 500);
+  }
   function subscribeRealtime() {
     sb.channel("inv-" + user.id)
       .on("postgres_changes",
           { event: "*", schema: "public", table: "products", filter: "user_id=eq." + user.id },
-          function () { loadAll(); })
+          productsChanged)
       .on("postgres_changes",
           { event: "*", schema: "public", table: "held_sales", filter: "user_id=eq." + user.id },
           function () {
             sb.from("held_sales").select("*").order("created_at", { ascending: false })
               .then(function (r) {
-                if (!r.error) { state.held = r.data || []; renderHeldBadge(); }
+                if (!r.error) { state.held = withoutPaid(r.data || []); renderHeldBadge(); }
               });
           })
       .subscribe();
@@ -2579,7 +2663,7 @@
       else if (act === "disc") promptLineDiscount(lid);
     });
     document.getElementById("cartClearBtn").addEventListener("click", function () {
-      if (state.cart.length > 0 && confirm("Clear the cart?")) clearCart();
+      if (state.cart.length > 0 && !cartLocked() && confirm("Clear the cart?")) clearCart();
     });
     document.getElementById("cartHoldBtn").addEventListener("click", function () {
       if (state.cart.length > 0) holdSale();
@@ -3414,6 +3498,13 @@
 
     var poRes, poId;
     if (editingPOId) {
+      // another device may have received it since this screen was opened
+      var cur = await sb.from("purchase_orders").select("status").eq("id", editingPOId).single();
+      if (cur.error || cur.data.status !== "draft") {
+        setSync(cur.error ? "off" : "ok");
+        errEl.textContent = cur.error ? "Not saved: couldn't check this order. Try again." : "Not saved: this purchase order was already received.";
+        return;
+      }
       // delete old items, replace
       await sb.from("purchase_order_items").delete().eq("po_id", editingPOId);
       poRes = await sb.from("purchase_orders").update(poPayload).eq("id", editingPOId);
@@ -3512,9 +3603,8 @@
   async function deletePO(poId) {
     if (!confirm("Delete this purchase order?")) return;
     setSync("busy");
-    await sb.from("purchase_order_items").delete().eq("po_id", poId);
-    var res = await sb.from("purchase_orders").delete().eq("id", poId);
-    if (res.error) { setSync("off"); toast("Couldn't delete PO."); return; }
+    var res = await sb.from("purchase_orders").delete().eq("id", poId);   // its lines go with it
+    if (res.error) { setSync("off"); toast("Couldn't delete PO: " + res.error.message); return; }
     setSync("ok");
     document.getElementById("poDetailOverlay").classList.add("hidden");
     await loadPurchaseOrders();
@@ -3616,11 +3706,11 @@
       from = new Date(y, m, d);
       to   = new Date(y, m, d, 23, 59, 59, 999);
     } else if (period === "this-week") {
-      var dow = now.getDay();
+      var dow = (now.getDay() + 6) % 7;      // weeks start on Monday
       from = new Date(y, m, d - dow);
       to   = new Date(y, m, d - dow + 6, 23, 59, 59, 999);
     } else if (period === "last-week") {
-      var dow2 = now.getDay();
+      var dow2 = (now.getDay() + 6) % 7;
       from = new Date(y, m, d - dow2 - 7);
       to   = new Date(y, m, d - dow2 - 1, 23, 59, 59, 999);
     } else if (period === "last-month") {
@@ -3995,7 +4085,7 @@
 
   /* ---- CSV helpers ---- */
   function csvEsc(v) {
-    var s = String(v == null ? "" : v);
+    var s = csvGuard(v);
     if (s.indexOf(",") >= 0 || s.indexOf('"') >= 0 || s.indexOf("\n") >= 0) {
       s = '"' + s.replace(/"/g, '""') + '"';
     }
@@ -4427,8 +4517,11 @@
       (mv.data || []).forEach(function (m) {
         (state.shiftMoves[m.shift_id] = state.shiftMoves[m.shift_id] || []).push(m);
       });
-      var sl = await sb.from("sales").select("id,shift_id,status,payments(method,amount)")
-        .in("shift_id", openIds).limit(5000);
+      var sl = await fetchAll(function () {
+        return sb.from("sales").select("id,shift_id,status,payments(method,amount)")
+          .in("shift_id", openIds).order("id");
+      });
+      if (sl.error || mv.error) { toast("Couldn't load this shift's sales."); return; }
       (sl.data || []).forEach(function (s) {
         if (s.status === "void") return;
         var cash = (s.payments || []).reduce(function (a, p) {
@@ -4818,7 +4911,7 @@
         if (out.ok) {
           queueRemove(e.key);
           synced++;
-          if (e.heldId) { try { await sb.from("held_sales").delete().eq("id", e.heldId); } catch (x) {} }
+          if (e.heldId) await finishHeld(e.heldId);
         } else if (out.retry) {
           queueUpdate(e.key, { tries: (e.tries || 0) + 1, lastError: out.message });
           break;                                   // keep the order; try again later
