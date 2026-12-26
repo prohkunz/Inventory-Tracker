@@ -32,7 +32,7 @@ self.addEventListener("activate", function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
-        keys.filter(function (k) { return k !== CACHE; })
+        keys.filter(function (k) { return k.indexOf("inventory-shell-") === 0 && k !== CACHE; })
             .map(function (k) { return caches.delete(k); })
       );
     }).then(function () { return self.clients.claim(); })
@@ -47,6 +47,8 @@ self.addEventListener("fetch", function (e) {
   // Supabase API / auth / realtime must always be live — don't touch it
   if (url.hostname.indexOf(".supabase.co") >= 0) return;
   if (req.method !== "GET") return;
+  // the test copy lives under test/ and looks after itself: never let it into the shop's offline copy
+  if (url.pathname.indexOf("/Inventory-Tracker/test/") === 0) return;
 
   // page loads: fresh when online (and that fresh copy becomes the offline copy),
   // last good copy when offline. Without the refresh, an offline start would open
