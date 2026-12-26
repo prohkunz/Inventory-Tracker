@@ -635,7 +635,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     <div class="logo">📦</div>
     <h1 id="authTitle">Sign in</h1>
     <p class="sub" id="authSub">Welcome back to your inventory.</p>
-    <input id="authEmail" type="email" placeholder="Email" autocomplete="email" />
+    <input id="authEmail" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Email or username" autocomplete="username" />
     <input id="authPassword" type="password" placeholder="Password" autocomplete="current-password" />
     <div class="auth-msg" id="authMsg"></div>
     <button class="primary" id="authBtn">Sign in</button>
@@ -2817,6 +2817,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       : 'Already have an account? <a id="authSwitch">Sign in</a>';
     document.getElementById("authPassword").setAttribute(
       "autocomplete", authMode === "in" ? "current-password" : "new-password");
+    document.getElementById("authEmail").placeholder = authMode === "in" ? "Email or username" : "Email";
     document.getElementById("authSwitch").addEventListener("click", function () {
       authMode = authMode === "in" ? "up" : "in"; renderAuthMode();
     });
@@ -2827,10 +2828,16 @@ body:not(.role-owner) .owner-only { display: none !important; }
     el.textContent = text;
     el.className = "auth-msg" + (kind ? " " + kind : "");
   }
+  // Staff logins have a username instead of an email (see supabase/functions/staff-login).
+  var STAFF = "@staff.inventory-pos.invalid";
+  function toEmail(v) { v = v.trim(); return !v || v.indexOf("@") >= 0 ? v : v.toLowerCase() + STAFF; }
+  function isStaffLogin(email) { return String(email || "").slice(-STAFF.length) === STAFF; }
+  function loginName(email) { return isStaffLogin(email) ? email.slice(0, -STAFF.length) : String(email || ""); }
   async function doAuth() {
     var email = document.getElementById("authEmail").value.trim();
+    if (authMode === "in") email = toEmail(email);
     var pw = document.getElementById("authPassword").value;
-    if (!email || !pw) { authMsg("Enter your email and password.", "err"); return; }
+    if (!email || !pw) { authMsg(authMode === "in" ? "Enter your email or username, and your password." : "Enter your email and password.", "err"); return; }
     var btn = document.getElementById("authBtn");
     btn.disabled = true;
     if (authMode === "up") {
@@ -2848,7 +2855,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
   async function onSignedIn(session) {
     user = session.user;
-    document.getElementById("userEmail").textContent = user.email;
+    document.getElementById("userEmail").textContent = loginName(user.email);
     await chooseStore();
   }
 
@@ -2883,7 +2890,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     show("storeScreen");
   }
   function renderStoreScreen() {
-    document.getElementById("storeEmail").textContent = user.email;
+    document.getElementById("storeEmail").textContent = loginName(user.email);
     document.getElementById("storeMsg").textContent = "";
     var list = document.getElementById("storeList");
     // never offer "create a store" when we simply couldn't reach the server —
@@ -2972,9 +2979,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
             ['manager','cashier','stock'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleName(r) + '</option>'; }).join("") +
           '</select>'
         : '<span class="meta">' + esc(roleName(u.role)) + '</span>';
-      return '<div class="team-row"><div class="who">' + esc(u.email) + (me ? ' <span class="meta">(you)</span>' : '') + '</div>' +
+      var staff = isStaffLogin(u.email);
+      return '<div class="team-row"><div class="who">' + (staff ? esc(u.display_name || loginName(u.email)) + ' <span style="color:var(--muted)">signs in as ' + esc(loginName(u.email)) + '</span>' : esc(u.email)) + (me ? ' <span class="meta">(you)</span>' : '') + '</div>' +
         '<div style="display:flex;gap:8px;align-items:center">' + roleCtl +
-        (canRemove ? '<button class="toolbtn" data-team-remove="' + esc(u.user_id) + '" style="font-size:12px;padding:5px 10px;color:var(--bad)">Remove</button>' : '') +
+        (canRemove && staff ? '<button class="toolbtn" data-team-password="' + esc(u.user_id) + '" data-login="' + esc(loginName(u.email)) + '" style="font-size:12px;padding:5px 10px">New password</button>' : '') +
+        (canRemove ? '<button class="toolbtn"' + (staff ? ' data-staff="1"' : '') + ' data-team-remove="' + esc(u.user_id) + '" style="font-size:12px;padding:5px 10px;color:var(--bad)">Remove</button>' : '') +
         '</div></div>';
     }).join("");
     var pending = (inv.data || []);
@@ -2985,22 +2994,78 @@ body:not(.role-owner) .owner-only { display: none !important; }
           '<button class="toolbtn" data-team-cancel="' + esc(i.id) + '" style="font-size:12px;padding:5px 10px">Cancel invite</button></div>';
       }).join("");
     }
-    html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px;margin-bottom:8px">Invite someone</div>' +
+    var roleOptions = '<option value="cashier">Cashier — sells, opens/closes shifts</option>' +
+      '<option value="stock">Restocking — counts deliveries in, can\'t sell</option>' +
+      (owner ? '<option value="manager">Manager — also stock, prices, voids, reports</option>' : '');
+    html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px;margin-bottom:8px">Add staff</div>' +
+      '<div id="staffDone" class="hidden" role="status" style="border:1px solid var(--good);border-radius:9px;padding:12px;margin-bottom:12px;font-size:14px;line-height:1.7"></div>' +
+      '<div style="display:grid;gap:8px">' +
+        '<input class="team-input" id="staffName" maxlength="40" placeholder="Name, for example Ana Cruz" aria-label="Name" autocomplete="off" />' +
+        '<input class="team-input" id="staffUser" maxlength="30" placeholder="Username, for example ana.cruz" aria-label="Username" autocomplete="off" autocapitalize="none" spellcheck="false" />' +
+        '<input class="team-input" id="staffPass" maxlength="72" value="' + esc(newPassword()) + '" aria-label="Starting password" autocomplete="off" autocapitalize="none" spellcheck="false" style="font-family:ui-monospace,monospace" />' +
+        '<div style="font-size:12px;color:var(--muted)">A starting password is filled in for you. You can type another, with at least 8 characters.</div>' +
+        '<select id="staffRole" class="team-input" aria-label="Role">' + roleOptions + '</select>' +
+        '<button class="addbtn" id="staffAdd">Create login</button></div>' +
+      '<div class="err" id="staffErr" role="alert" style="margin-top:8px"></div>' +
+      '<details style="margin-top:14px"><summary style="cursor:pointer;color:var(--muted);font-size:13px;padding:10px 0">Invite by email instead</summary>' +
       '<input class="team-input" id="inviteEmail" type="email" placeholder="their@email.com" style="margin-bottom:8px" />' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<select id="inviteRole" class="team-input" style="flex:1;min-width:140px">' +
-          '<option value="cashier">Cashier — sells, opens/closes shifts</option>' +
-          '<option value="stock">Restocking — counts deliveries in, can\'t sell</option>' +
-          (owner ? '<option value="manager">Manager — also stock, prices, voids, reports</option>' : '') +
-        '</select>' +
+          roleOptions + '</select>' +
         '<button class="addbtn" id="inviteSend">Send invite</button></div>' +
       '<div class="err" id="inviteErr" style="margin-top:8px"></div>' +
-      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div></details>' +
       '<div style="font-size:12px;color:var(--muted);margin-top:8px">Restocking staff use their own app: <a href="restock/" target="_blank" style="color:var(--accent)">' + esc(new URL("restock/", location.href).href) + '</a></div>';
     body.innerHTML = html;
   }
+  // easy to read out: no letters or digits that look alike
+  function newPassword() {
+    var set = "abcdefghjkmnpqrstuvwxyz23456789", out = "";
+    while (out.length < 10) {
+      var n = crypto.getRandomValues(new Uint8Array(1))[0];
+      if (n < 248) out += set[n % 31];                 // 248 = 8 x 31, so every character is equally likely
+    }
+    return out;
+  }
+  async function staffCall(body) {
+    body.store = store.id;
+    var r = await sb.functions.invoke("staff-login", { body: body });
+    if (!r.error) return r.data;
+    var why = null;
+    try { why = (await r.error.context.json()).error; } catch (e) {}
+    return { error: why || "Can't reach the server. Check the internet connection and try again." };
+  }
+  // shown once: the password can't be looked up later
+  function showStaffLogin(title, login, pw, role) {
+    var box = document.getElementById("staffDone");
+    box.innerHTML = '<b>' + esc(title) + '</b><br>Username: <b style="user-select:all">' + esc(login) + '</b><br>Password: <b style="user-select:all;font-family:ui-monospace,monospace">' + esc(pw) + '</b>' +
+      (role ? '<br>Sign in at: <span style="user-select:all;overflow-wrap:anywhere">' + esc(new URL(role === "stock" ? "restock/" : "./", location.href).href) + '</span>' : '') +
+      '<br><span style="color:var(--muted);font-size:12px">Write it down now. The password won\'t be shown again.</span>';
+    box.classList.remove("hidden"); box.scrollIntoView({ block: "nearest" });
+  }
   async function teamClick(e) {
     var b;
+    if (e.target.id === "staffAdd") {
+      var add = e.target, val = function (id) { return document.getElementById(id).value.trim(); }, sErr = document.getElementById("staffErr");
+      var nu = { action: "create", name: val("staffName"), username: val("staffUser").toLowerCase(), password: val("staffPass"), role: val("staffRole") };
+      sErr.textContent = "";
+      if (!nu.name || !nu.username) { sErr.textContent = "Enter a name and a username."; return; }
+      add.disabled = true;
+      var made = await staffCall(nu);
+      add.disabled = false;
+      if (made.error) { sErr.textContent = made.error; return; }
+      await renderTeam();
+      return showStaffLogin("Login created for " + nu.name, nu.username, nu.password, nu.role);
+    }
+    if ((b = e.target.closest("[data-team-password]"))) {
+      var who = b.getAttribute("data-login"), fresh = newPassword();
+      if (!confirm("Give " + who + " a new password? The old one stops working and " + who + " has to sign in again.")) return;
+      b.disabled = true;
+      var ch = await staffCall({ action: "password", user: b.getAttribute("data-team-password"), password: fresh });
+      b.disabled = false;
+      if (ch.error) return toast(ch.error);
+      return showStaffLogin("New password for " + who, who, fresh);
+    }
     if (e.target.id === "inviteSend") {
       var email = document.getElementById("inviteEmail").value.trim();
       var role = document.getElementById("inviteRole").value;
@@ -3013,6 +3078,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }
     if ((b = e.target.closest("[data-team-remove]"))) {
       if (!confirm("Remove this person from " + store.name + "? Their past sales stay in your records.")) return;
+      if (b.hasAttribute("data-staff")) {
+        b.disabled = true;
+        var gone = await staffCall({ action: "remove", user: b.getAttribute("data-team-remove") });
+        if (gone.error) toast(gone.error);
+        return renderTeam();
+      }
       var r2 = await sb.rpc("remove_member", { p_store: store.id, p_user: b.getAttribute("data-team-remove") });
       if (r2.error) toast(r2.error.message);
       return renderTeam();
@@ -3208,7 +3279,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.getElementById("signOutBtn").addEventListener("click", async function () {
       var n = pendingCount();
       if (n && !confirm(n + " offline sale" + (n > 1 ? "s have" : " has") + " not synced yet. They stay safe on this device and sync the next time " +
-        user.email + " signs in here. Sign out anyway?")) return;
+        loginName(user.email) + " signs in here. Sign out anyway?")) return;
       await sb.auth.signOut(); location.reload();
     });
     // stores
@@ -3222,7 +3293,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.getElementById("storeRecheck").addEventListener("click", async function () {
       await loadMyStores();
       if (myStores.length === 1 && !store) return openStore(myStores[0]);
-      renderStoreScreen(); toast(myStores.length ? "Stores updated" : "No invites found for " + user.email);
+      renderStoreScreen(); toast(myStores.length ? "Stores updated" : "No invites found for " + loginName(user.email));
     });
     document.getElementById("storeSignOut").addEventListener("click", async function () { await sb.auth.signOut(); location.reload(); });
     document.getElementById("switchStoreLink").addEventListener("click", function () {
