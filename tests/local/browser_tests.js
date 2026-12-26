@@ -41,9 +41,17 @@ const ok = (c, label, extra) => { c ? pass++ : fail++; console.log((c ? "PASS: "
   ok(await p.locator(`[data-pid="${KAPE}"]`).count() === 1, "A store with 1,201 products shows all of them (server sends 1,000 at a time)");
   if (!(await p.locator(`[data-pid="${KAPE}"]`).count())) { sql("delete from products where name like 'Item %' and sku<>'S1'"); await p.reload(); await idle(p, 1500); if (await p.locator(".store-item").first().isVisible()) await p.click('.store-item:has-text("Alpha")'); await idle(p, 800); await search(p, "Kape"); }
 
+  // shop details, printed on the receipts below
+  await p.click("#settingsBtn"); await p.fill("#setShopName", "Tindahan ni Test"); await p.fill("#setFooter", "Salamat po!"); await p.click("#settingsSave"); await idle(p, 600); await closeAll(p);
+
   // cash sale with change
   await add(p); await p.fill("#cashTendered", "100"); await p.click("#addPaymentBtn"); await p.click("#completeSaleBtn"); await idle(p, 1200);
   ok(last("total||'/'||coalesce(tendered,0)||'/'||coalesce(change_amt,0)") === "65.00/100.00/35.00" || last("total||'/'||coalesce(tendered,0)||'/'||coalesce(change_amt,0)") === "65/100/35", "Cash sale stores total, tendered and change", last("total||'/'||coalesce(tendered,0)||'/'||coalesce(change_amt,0)"));
+  // what goes on paper: the receipt, at the left edge, and nothing else of the app
+  await p.click("#receiptPrint"); await idle(p, 150); await p.emulateMedia({ media: "print" });
+  const box = await p.locator("#thermalReceipt").boundingBox(), paper = await p.evaluate(() => document.body.innerText);
+  ok(box && box.x >= 0 && box.x < 5 && /Tindahan ni Test/.test(paper) && /TOTAL\s*₱65\.00/.test(paper) && /Salamat po!/.test(paper) && !/Settings/.test(paper), "Printed receipt shows the shop's details and the sale", JSON.stringify(box) + paper.slice(0, 80));
+  await p.emulateMedia({ media: null });
   await closeAll(p);
 
   // e-wallet reference must not leak into the next customer's payment
