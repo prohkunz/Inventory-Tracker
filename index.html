@@ -362,12 +362,12 @@
   /* ---- print: 58mm thermal receipt ---- */
   @page { size: 58mm auto; margin: 0; }
   @media print {
-    html, body { width: 58mm; background:white; color:black; padding:0; margin:0; }
-    body * { visibility: hidden; }
-    #thermalReceipt, #thermalReceipt * { visibility: visible; }
-    #thermalReceipt {
-      position: absolute; left: 0; top: 0; width: 58mm;
-      padding: 2mm 2mm 6mm; color: black; background: white;
+    html, body { width:auto; min-height:0; background:white; color:black; padding:0; margin:0; }
+    body > * { display: none !important; }
+    body > #thermalReceipt {
+      display: block !important; width: 100%; max-width: 58mm;
+      /* 58mm printers print about 48mm wide: keep the text inside that on either paper setting */
+      padding: 2mm clamp(1mm, calc(50vw - 24mm), 5mm) 6mm; color: black; background: white;
       font-family: 'Spline Sans Mono', 'Courier New', monospace;
       font-size: 10pt; line-height: 1.35;
     }
@@ -381,8 +381,8 @@
     #thermalReceipt .tr-mt { margin-top: 4px; }
     .overlay, .modal { box-shadow: none !important; }
   }
-  /* keep the thermal receipt off-screen except when printing */
-  #thermalReceipt { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+  /* the thermal receipt shows only when printing; "screen" matters: without it this rule also hid the printed copy */
+  @media screen { #thermalReceipt { display: none; } }
 
   /* ---- scanner indicator ---- */
   .scanner-dot {
