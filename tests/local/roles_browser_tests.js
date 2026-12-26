@@ -22,6 +22,7 @@ const owner = (q) => sql(`set role authenticated; set request.jwt.claim.sub='000
     await p.goto(BASE + path); return p;
   }
   const idle = (p, ms = 500) => p.waitForTimeout(ms);
+  const menu = async (p, id) => { if (await p.locator("#menuBtn").isVisible()) await p.click("#menuBtn"); await p.click(id); };
   const shot = (p, n) => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null;
   const main = async (email, opts) => { const p = await page(opts); await p.fill("#authEmail", email); await p.fill("#authPassword", "x"); await p.click("#authBtn"); await idle(p, 2500); return p; };
   const tablet = { viewport: { width: 1180, height: 820 }, hasTouch: true }, phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -40,11 +41,11 @@ const owner = (q) => sql(`set role authenticated; set request.jwt.claim.sub='000
   ok(small.length === 0, "On a touch screen every button is at least 44px", small.join(","));
   const spill = await c.evaluate(() => { const cart = document.querySelector(".pos-cart").getBoundingClientRect(); return [...document.querySelectorAll(".cart-line *")].some((e) => e.getBoundingClientRect().right > cart.right); });
   ok(!spill, "The cart line fits inside the cart"); await shot(c, "cashier-tablet");
-  await c.tap("[data-quick]"); await c.tap("#addPaymentBtn"); await c.tap("#completeSaleBtn"); await idle(c, 1500);
+  await c.tap("#payBtn"); await c.tap("[data-exact]"); await idle(c, 1500);
   ok(sql("select total::int||'/'||(select unit_cost::int from sale_items where sale_id=s.id) from sales s order by created_at desc limit 1") === "130/" + sql(`select cost_price::int from products where id='${KAPE}'`), "Cashier sells by touch and the server fills in the cost");
   await c.keyboard.press("Escape"); await c.reload(); await idle(c, 2500);
-  await c.click("#salesBtn"); await idle(c, 900); ok(/Kape/.test(await c.textContent("#salesBody")), "Cashier can open past sales"); await c.click("#salesClose").catch(() => c.keyboard.press("Escape"));
-  await c.click("#zreportBtn"); await idle(c, 900); const z = await c.textContent("#zreportBody");
+  await menu(c, "#salesBtn"); await idle(c, 900); ok(/Kape/.test(await c.textContent("#salesBody")), "Cashier can open past sales"); await c.click("#salesClose").catch(() => c.keyboard.press("Escape"));
+  await menu(c, "#zreportBtn"); await idle(c, 900); const z = await c.textContent("#zreportBody");
   ok(/Net Sales/.test(z) && !/Profit/.test(z), "Cashier's Z-report has no profit line");
   ok(!/unit_cost|cost_price|cost_snapshot/.test(c.api.join("")), "No cost is ever sent to the cashier's device");
 
@@ -110,12 +111,12 @@ const owner = (q) => sql(`set role authenticated; set request.jwt.claim.sub='000
   ok(csv === "CsvA 1200 1250 900; CsvB 3 45.5 0; CsvE 0 10 1", "Import reads commas and peso signs and leaves out what isn't a number", csv);
 
   // ---- owner sees the differences and hands out roles
-  await o.click("#restockBtn"); await idle(o, 1200); const rb = await o.textContent("#restockBody");
+  await menu(o, "#restockBtn"); await idle(o, 1200); const rb = await o.textContent("#restockBody");
   ok(/Kape: 22 counted, 24 ordered \(−2\)/.test(rb) && /stan@shop\.ph/.test(rb) && /one box wet/.test(rb) && /999111/.test(rb), "Owner sees who counted, the shortage, the note and the unknown barcode", rb.slice(0, 300));
   ok(/No purchase order to compare with: Gatas \+6/.test(rb), "Owner sees what came without an order"); await shot(o, "owner-deliveries");
   await o.click("[data-receipt-ok] >> nth=0"); await idle(o, 600);
   ok(sql("select count(*) from stock_receipts where needs_review") === "1", "Owner marks a delivery checked");
-  await o.click("#restockClose"); await o.click("#teamBtn"); await idle(o, 900);
+  await o.click("#restockClose"); await menu(o, "#teamBtn"); await idle(o, 900);
   await o.selectOption('[data-team-role="00000000-0000-0000-0000-00000000000c"]', "stock"); await idle(o, 900);
   ok(sql("select role from store_members where user_id='00000000-0000-0000-0000-00000000000c'") === "stock", "Owner changes a login from cashier to restocking"); await shot(o, "owner-team");
   ok(errors.length === 0, "No script errors on any screen", errors.slice(0, 3).join(" | "));

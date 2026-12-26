@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 <title>Inventory &amp; POS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -509,15 +509,81 @@ body.touch .cart-line [data-cact="rm"] { grid-column:4; grid-row:2; justify-self
 body.touch .cart-line .cx, body.touch .qbtn { font-size:18px; }
 body.touch .pay-btn { font-size:15px; }
 body.touch .complete-btn { min-height:58px; font-size:17px; }
-body.touch .cart-items { max-height:none; }
 @media (hover:none) { .product-tile:hover:not(:disabled) { filter:none; border-color:var(--line); } }
+
+/* ---- selling screen: fits the window, so the total and Pay are always in view ---- */
+.menu-wrap { position:relative; }
+.more-menu { display:contents; }
+#menuBtn, #posBar { display:none; }
+.pay-now { width:100%; background:var(--accent); color:#1a1714; border:none; border-radius:10px; padding:14px;
+  font-weight:800; font-size:17px; font-family:inherit; cursor:pointer; display:flex; justify-content:space-between; gap:10px; min-height:54px; align-items:center; }
+body.touch .pay-now { min-height:58px; }
+.pay-now:disabled { opacity:.45; cursor:default; }
+.cart-line.latest { background:var(--accentDim); border-radius:8px; box-shadow:0 0 0 4px var(--accentDim); }
+.grid-more { grid-column:1/-1; text-align:center; color:var(--muted); font-size:13px; padding:10px; }
+.pay-due { text-align:center; margin-bottom:14px; }
+.pay-due .val { font-family:'Spline Sans Mono',monospace; font-size:34px; font-weight:700; color:var(--accent); }
+#payBody .field-label { margin-top:0; }
+#payBody .pay-methods { grid-template-columns:repeat(3,1fr); }
+#payBody .pay-btn { min-height:48px; font-size:14px; }
+#payBody .quick { display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:8px; margin-bottom:10px; }
+#payBody .quick button { min-height:52px; font-size:15px; }
+#payBody .quick .exact { background:var(--good); border-color:var(--good); color:#1a1714; }
+#payBody .cash-row .change { font-size:22px; }
+.pay-hint { font-size:12px; color:var(--muted); text-align:center; min-height:18px; margin-top:8px; }
+.pay-saving { text-align:center; padding:40px 0; color:var(--muted); }
+@media screen {
+  body.view-pos .head h1, body.view-pos .logo-sm { display:none; }
+  body.view-pos .store-pill { font-size:13px; }
+  body.view-pos .store-pill strong { font-size:17px; }
+  body.view-pos #menuBtn { display:block; }
+  body.view-pos .more-menu { display:none; }
+  body.view-pos .more-menu.open { display:grid; gap:6px; position:absolute; right:0; top:calc(100% + 6px); z-index:45; width:230px;
+    max-height:70vh; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; box-shadow:0 12px 32px #000a; }
+  body.view-pos .more-menu .toolbtn { text-align:left; }
+  body.view-pos .syncbar { margin:2px 0 0; }
+  body.view-pos .view-tabs { margin:8px 0 0; padding:3px; }
+  body.view-pos .view-tab { padding:7px 16px; }
+  body.view-pos #posView { margin-top:10px; }
+  body.view-pos .product-grid { align-content:start; }
+}
+@media screen and (min-width:881px) {
+  html.fit-pos { height:100vh; height:100dvh; }
+  html.fit-pos body { height:100%; min-height:560px; padding:12px 16px; }
+  body.view-pos #appScreen { height:100%; max-width:1600px; display:flex; flex-direction:column; }
+  body.view-pos #posView { flex:1; min-height:0; }
+  body.view-pos .pos-layout { height:100%; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+  body.view-pos .pos-products, body.view-pos .pos-cart { display:flex; flex-direction:column; min-height:0; position:static; }
+  body.view-pos .product-grid { flex:1; min-height:0; overflow-y:auto; padding:2px; }
+}
+/* the cart panel: only the list of items scrolls */
+#cartContent { display:flex; flex-direction:column; min-height:0; flex:1; }
+#cartContent .cart-items { flex:1; min-height:0; max-height:none; overscroll-behavior:contain; }
+#cartContent > :not(.cart-items) { flex-shrink:0; }
+@media screen and (max-width:880px) {
+  body.view-pos { padding:10px 10px calc(96px + env(safe-area-inset-bottom)); }
+  body.view-pos .useremail, body.view-pos .scanner-dot { display:none; }
+  body.view-pos .head { gap:8px; }
+  body.view-pos #posBar { display:grid; grid-template-columns:1fr 1fr; gap:10px; position:fixed; left:0; right:0; bottom:0; z-index:41;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); }
+  #posBar button { min-height:56px; }
+  .bar-cart { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:10px; font-weight:700; font-size:14px; font-family:inherit;
+    cursor:pointer; text-align:left; padding:6px 14px; }
+  .bar-cart small { display:block; font-weight:600; font-size:12px; color:var(--muted); }
+  body.view-pos .pos-cart { display:none; }
+  body.view-pos.cart-open .pos-cart { display:flex; flex-direction:column; position:fixed; inset:0 0 calc(77px + env(safe-area-inset-bottom)) 0; z-index:40; border-radius:0; border:none; }
+  body.view-pos.cart-open { overflow:hidden; }
+  body.view-pos #cartContent .pay-now { display:none; }
+  body.view-pos #toast { bottom:calc(92px + env(safe-area-inset-bottom)); width:max-content; }
+  #payOverlay, #receiptOverlay { padding:8px; }
+  #payBody { padding:14px; }
+}
 
 /* ---- Phase F: stores & roles ---- */
 body.role-cashier .mgr-only,
 body.role-cashier [data-act="edit"], body.role-cashier [data-act="remove"],
 body.role-cashier [data-act="inc"],  body.role-cashier [data-act="dec"],
 body.role-cashier [data-act="changecat"], body.role-cashier [data-void-sale] { display: none !important; }
-body.role-cashier #posView { margin-top:14px; }
 body:not(.role-owner) .owner-only { display: none !important; }
 .store-pill { font-size: 12px; color: var(--muted); }
 .store-pill strong { color: var(--text); }
@@ -615,28 +681,31 @@ body:not(.role-owner) .owner-only { display: none !important; }
       <p class="store-pill"><strong id="storeName">—</strong> · <span id="storeRole"></span>
         <a id="switchStoreLink" style="cursor:pointer;text-decoration:underline;margin-left:6px">switch</a></p>
     </div>
-    <div class="toolbtns">
+    <div class="toolbtns menu-wrap">
       <span class="useremail" id="userEmail"></span>
       <span class="scanner-dot" id="scannerDot" title="Barcode scanner — last scan or idle">
         <span class="sd"></span><span id="scannerLabel">Scanner ready</span>
       </span>
-      <button class="toolbtn hidden" id="installBtn">⬇ Install</button>
-      <button class="toolbtn mgr-only" id="teamBtn">👥 Team</button>
-      <button class="toolbtn mgr-only" id="suppliersBtn">🏭 Suppliers</button>
-      <button class="toolbtn mgr-only" id="restockBtn">📋 Restock</button>
       <button class="toolbtn" id="heldBtn" style="position:relative">⏸ Held
         <span id="heldCount" class="hidden" style="position:absolute;top:-6px;right:-6px;background:var(--warn);color:#1a1714;font-size:10px;font-weight:800;border-radius:10px;padding:1px 6px;min-width:18px;text-align:center">0</span>
       </button>
-      <button class="toolbtn" id="settingsBtn">⚙ Settings</button>
-      <button class="toolbtn" id="salesBtn">🧾 Sales</button>
       <button class="toolbtn" id="cashBtn">💵 Cash</button>
-      <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
-      <button class="toolbtn mgr-only" id="reportsBtn">📈 Reports</button>
-      <button class="toolbtn mgr-only" id="dashboardBtn">📊 Dashboard</button>
-      <button class="toolbtn mgr-only" id="historyBtn">🕓 History</button>
-      <button class="toolbtn mgr-only" id="exportBtn">⬇ Export</button>
-      <button class="toolbtn mgr-only" id="importBtn">⬆ Import</button>
-      <button class="toolbtn" id="signOutBtn">Sign out</button>
+      <button class="toolbtn" id="menuBtn" aria-haspopup="true" aria-expanded="false">☰ Menu</button>
+      <div class="more-menu" id="moreMenu">
+        <button class="toolbtn" id="salesBtn">🧾 Sales</button>
+        <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
+        <button class="toolbtn mgr-only" id="teamBtn">👥 Team</button>
+        <button class="toolbtn mgr-only" id="suppliersBtn">🏭 Suppliers</button>
+        <button class="toolbtn mgr-only" id="restockBtn">📋 Restock</button>
+        <button class="toolbtn mgr-only" id="reportsBtn">📈 Reports</button>
+        <button class="toolbtn mgr-only" id="dashboardBtn">📊 Dashboard</button>
+        <button class="toolbtn mgr-only" id="historyBtn">🕓 History</button>
+        <button class="toolbtn mgr-only" id="exportBtn">⬇ Export</button>
+        <button class="toolbtn mgr-only" id="importBtn">⬆ Import</button>
+        <button class="toolbtn" id="settingsBtn">⚙ Settings</button>
+        <button class="toolbtn hidden" id="installBtn">⬇ Install</button>
+        <button class="toolbtn" id="signOutBtn">Sign out</button>
+      </div>
       <input type="file" id="importFile" accept=".csv" class="hidden" />
     </div>
   </div>
@@ -670,6 +739,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
         </div>
         <div id="cartContent"></div>
       </div>
+    </div>
+    <!-- phones: always on screen; the left half opens the cart -->
+    <div id="posBar">
+      <button class="bar-cart" id="barCart" aria-expanded="false"></button>
+      <button class="pay-now" id="barPay"></button>
     </div>
   </div>
 
@@ -759,6 +833,14 @@ body:not(.role-owner) .owner-only { display: none !important; }
       <span class="x" id="salesClose">✕</span>
     </div>
     <div class="mbody" id="salesBody"></div>
+  </div>
+</div>
+
+<!-- Payment -->
+<div class="overlay hidden" id="payOverlay">
+  <div class="modal" role="dialog" aria-label="Payment">
+    <div class="mhead"><span class="mtitle">Payment</span><span class="x" id="payClose">✕</span></div>
+    <div class="mbody padded" id="payBody"></div>
   </div>
 </div>
 
@@ -1412,6 +1494,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     } else {
       line.quantity += 1;
     }
+    markLine(cartLineFor(productId).lineId);
     cartChanged();
     renderPOS();
   }
@@ -1422,6 +1505,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       quantity: 1, unitPrice: r2(price), unitCost: 0,
       lineDiscount: 0, isCustom: true
     });
+    markLine(state.cart[state.cart.length - 1].lineId);
     cartChanged();
     renderPOS();
   }
@@ -1471,6 +1555,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     });
     var sub = cartSubtotal();
     if ((state.saleDiscount || 0) > sub) state.saleDiscount = sub;
+    if (payOpen()) { state.payTendered = ""; closePay(); }     // the amount due is different now
     if (state.payments.length) {
       state.payments = [];
       state.payTendered = "";
@@ -1509,8 +1594,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
   async function completeSale() {
     if (state.completing) return;            // ignore double taps while a sale is in flight
     state.completing = true;
+    renderPay();                             // nothing to tap until the sale is saved or refused
     try { await sendSale(); }
-    finally { state.completing = false; }
+    finally { state.completing = false; if (!state.cart.length) closePay(); else renderPay(); }
   }
   async function sendSale() {
     if (state.cart.length === 0) return;
@@ -1618,6 +1704,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       timestamp: new Date()
     };
 
+    document.body.classList.remove("cart-open");
     clearCart();
     state.completing = false;                // cart is empty: ready for the next customer
     if (queued) {
@@ -1741,6 +1828,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     state.payReference = "";
     state.heldId = h.id;
     document.getElementById("heldOverlay").classList.add("hidden");
+    state.lastLine = null;
     renderPOS();
   }
   async function deleteHeld(heldId) {
@@ -2039,6 +2127,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---------- rendering: POS ---------- */
+  var GRID_STEP = 120;
   function renderProductGrid() {
     var grid = document.getElementById("productGrid");
     if (!grid) return;
@@ -2050,7 +2139,10 @@ body:not(.role-owner) .owner-only { display: none !important; }
           : "No products match your search.") + '</div></div>';
       return;
     }
-    grid.innerHTML = filtered.map(function (p) {
+    // a big catalogue is slow to draw and nobody scrolls through it: show the first part, search or scan for the rest
+    if (state.gridFor !== state.posQuery) { state.gridFor = state.posQuery; state.gridMax = GRID_STEP; grid.scrollTop = 0; }
+    var top = grid.scrollTop, more = filtered.length - state.gridMax;
+    grid.innerHTML = filtered.slice(0, state.gridMax).map(function (p) {
       var inCart = cartQty(p.id);
       var availableInCart = p.quantity - inCart;
       var soldOut = p.quantity <= 0;
@@ -2068,38 +2160,37 @@ body:not(.role-owner) .owner-only { display: none !important; }
           '<span class="pt-price">' + money(p.price) + '</span>' +
           '<span class="pt-stock">' + stockText + '</span>' +
         '</div></button>';
-    }).join("");
+    }).join("") + (more > 0
+      ? '<div class="grid-more">' + more.toLocaleString("en-PH") + ' more products. Search or scan to find them, or <button class="toolbtn" id="gridMore">show more</button></div>' : "");
+    grid.scrollTop = top;
   }
   function renderCart() {
     var c = document.getElementById("cartContent");
     var clearBtn = document.getElementById("cartClearBtn");
     var holdBtn = document.getElementById("cartHoldBtn");
     var title = document.getElementById("cartTitle");
+    var itemCount = state.cart.reduce(function (s, x) { return s + x.quantity; }, 0);
+    var itemText = itemCount + (itemCount === 1 ? " item" : " items");
+    var total = cartTotal(), empty = state.cart.length === 0;
+    renderPosBar(itemText, total, empty);
+    renderPay();
+    clearBtn.classList.toggle("hidden", empty);
+    holdBtn.classList.toggle("hidden", empty);
 
-    if (state.cart.length === 0) {
-      c.innerHTML = '<div class="cart-empty">Tap a product to add it to the cart, or use <strong>Custom item</strong> below for one-offs.</div>' +
+    if (empty) {
+      state.lastLine = null;
+      c.innerHTML = '<div class="cart-empty">Scan or tap a product to add it, or use <strong>Custom item</strong> for one-offs.</div>' +
         '<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center">' +
         '<button class="toolbtn" id="addCustomBtn">+ Custom item</button>' +
         '</div>';
-      var ac = document.getElementById("addCustomBtn");
-      if (ac) ac.addEventListener("click", promptCustomItem);
-      clearBtn.classList.add("hidden");
-      if (holdBtn) holdBtn.classList.add("hidden");
+      document.getElementById("addCustomBtn").addEventListener("click", promptCustomItem);
       title.textContent = state.heldId ? "Cart · resumed" : "Cart";
       return;
     }
 
-    clearBtn.classList.remove("hidden");
-    if (holdBtn) holdBtn.classList.remove("hidden");
-    var itemCount = state.cart.reduce(function (s, x) { return s + x.quantity; }, 0);
-    title.textContent = (state.heldId ? "Resumed sale · " : "Cart · ") +
-      itemCount + (itemCount === 1 ? " item" : " items");
-
-    var subtotal = cartSubtotal();
-    var total = cartTotal();
-    var paid = paymentsTotal();
-    var remaining = r2(Math.max(0, total - paid));
+    title.textContent = (state.heldId ? "Resumed sale · " : "Cart · ") + itemText;
     var saleDiscount = Number(state.saleDiscount) || 0;
+    var list = c.querySelector(".cart-items"), scrolled = list ? list.scrollTop : 0;
 
     // ---- cart lines ----
     var html = '<div class="cart-items">' + state.cart.map(function (line) {
@@ -2111,7 +2202,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       var customBadge = line.isCustom
         ? '<span class="badge" style="background:var(--accentDim);color:var(--accent);margin-left:6px">Custom</span>'
         : '';
-      return '<div class="cart-line" data-lid="' + line.lineId + '">' +
+      return '<div class="cart-line' + (line.lineId === state.lastLine ? " latest" : "") + '" data-lid="' + line.lineId + '">' +
         '<div><div class="cn">' + esc(line.name) + customBadge + '</div>' +
         '<div class="cp">' + basePart + discPart + '</div></div>' +
         '<div class="qty">' +
@@ -2126,23 +2217,97 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }).join("") + '</div>';
 
     // ---- custom item + sale discount buttons ----
-    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px">' +
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">' +
       '<button class="toolbtn" id="addCustomBtn" style="font-size:12px;padding:7px 11px">+ Custom item</button>' +
       '<button class="toolbtn" id="saleDiscountBtn" style="font-size:12px;padding:7px 11px">' +
         (saleDiscount > 0 ? '% Discount: ' + money(saleDiscount) : '% Sale discount') +
       '</button>' +
       '</div>';
 
-    // ---- totals ----
-    html += '<div class="cart-totals">';
-    html += '<div class="ct-row"><span>Subtotal</span><span class="val">' + money(subtotal) + '</span></div>';
+    // ---- total and Pay: never scroll away ----
     if (saleDiscount > 0) {
-      html += '<div class="ct-row" style="color:var(--warn)">' +
+      html += '<div class="cart-totals"><div class="ct-row"><span>Subtotal</span><span class="val">' + money(cartSubtotal()) + '</span></div>' +
+        '<div class="ct-row" style="color:var(--warn);margin:0">' +
         '<span>Discount' + (state.saleDiscountNote ? ' (' + esc(state.saleDiscountNote) + ')' : '') + '</span>' +
-        '<span class="val">– ' + money(saleDiscount) + '</span></div>';
+        '<span class="val">– ' + money(saleDiscount) + '</span></div></div>';
     }
-    html += '<div class="ct-row big"><span>Total</span><span class="val">' + money(total) + '</span></div>';
-    html += '</div>';
+    html += '<button class="pay-now" id="payBtn"><span>Pay</span><span class="mono">' + money(total) + '</span></button>';
+
+    c.innerHTML = html;
+    document.getElementById("addCustomBtn").addEventListener("click", promptCustomItem);
+    document.getElementById("saleDiscountBtn").addEventListener("click", promptSaleDiscount);
+    document.getElementById("payBtn").addEventListener("click", openPay);
+    // keep the cashier's place, but always bring the item just added into view
+    list = c.querySelector(".cart-items");
+    list.scrollTop = scrolled;
+    var line = state.showLine && list.querySelector(".cart-line.latest");
+    if (line) {
+      var a = line.getBoundingClientRect(), b = list.getBoundingClientRect();
+      if (a.top < b.top) list.scrollTop -= b.top - a.top + 6;
+      else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom + 6;
+    }
+    state.showLine = false;
+  }
+  function markLine(lineId) { state.lastLine = lineId; state.showLine = true; }
+
+  /* ---------- phone bar ---------- */
+  function renderPosBar(itemText, total, empty) {
+    var open = document.body.classList.contains("cart-open");
+    var cartBtn = document.getElementById("barCart"), pay = document.getElementById("barPay");
+    cartBtn.innerHTML = esc(itemText) + '<small>' + (open ? "Back to products" : "View cart") + '</small>';
+    cartBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    pay.innerHTML = '<span>Pay</span><span class="mono">' + money(total) + '</span>';
+    pay.disabled = empty;
+  }
+  function toggleCart(open) {
+    document.body.classList.toggle("cart-open", open);
+    state.showLine = open;                   // land on the latest item
+    renderCart();
+  }
+
+  /* ---------- payment ----------
+     Pay, then Exact, finishes a cash sale. Any other amount shows the change first. */
+  function payOpen() { return !document.getElementById("payOverlay").classList.contains("hidden"); }
+  function openPay() {
+    if (!state.cart.length || cartLocked()) return;
+    document.getElementById("payOverlay").classList.remove("hidden");
+    renderPay();
+    document.getElementById("payBody").scrollTop = 0;
+    // a touch screen would cover the buttons with its keyboard
+    var ct = document.getElementById("cashTendered");
+    if (ct && !document.body.classList.contains("touch")) ct.focus();
+  }
+  function closePay() { if (!state.completing) document.getElementById("payOverlay").classList.add("hidden"); }
+  // true when what has been taken, plus what is typed now, covers the total
+  function payReady() {
+    if (!state.cart.length) return false;
+    var remaining = r2(amountRemaining());
+    if (remaining <= 0) return true;
+    if (state.payTendered === "") return state.activePayMethod !== "cash";    // GCash, card...: blank means the full amount
+    return Number(state.payTendered) + 0.005 >= remaining;
+  }
+  // the amount typed (or the whole balance when blank) becomes a payment
+  function takePayment() {
+    var remaining = r2(amountRemaining());
+    var amt = state.payTendered === "" ? remaining : Number(state.payTendered);
+    if (isNaN(amt) || amt <= 0) { toast("Enter a payment amount"); return false; }
+    var cash = state.activePayMethod === "cash";
+    // cash handed over may be more than the balance: the rest is change
+    addPayment(state.activePayMethod, Math.min(amt, remaining), cash ? amt : null, cash ? "" : state.payReference.trim());
+    return true;
+  }
+  function finishSale() {
+    if (state.completing || !payReady()) return;
+    if (r2(amountRemaining()) > 0 && !takePayment()) return;
+    completeSale();
+  }
+  function renderPay() {
+    if (!payOpen()) return;
+    var b = document.getElementById("payBody");
+    if (state.completing) { b.innerHTML = '<div class="pay-saving">Finishing the sale…</div>'; return; }
+    if (!state.cart.length) { document.getElementById("payOverlay").classList.add("hidden"); return; }
+    var total = cartTotal(), paid = paymentsTotal(), remaining = r2(Math.max(0, total - paid));
+    var html = '<div class="pay-due"><div class="field-label">' + (paid > 0 ? "Still to pay" : "To pay") + '</div><div class="val">' + money(remaining) + '</div></div>';
 
     // ---- existing payment chips ----
     if (state.payments.length > 0) {
@@ -2172,44 +2337,27 @@ body:not(.role-owner) .owner-only { display: none !important; }
         { id: "maya",  label: "Maya" },    { id: "card",  label: "Card" },
         { id: "bank",  label: "Bank Xfer" },{ id: "other", label: "Other" }
       ];
-      html += '<div class="field-label">Add payment</div>';
       html += '<div class="pay-methods">' + methods.map(function (m) {
         return '<button class="pay-btn' + (state.activePayMethod === m.id ? " active" : "") +
           '" data-pay="' + m.id + '">' + m.label + '</button>';
       }).join("") + '</div>';
 
       if (state.activePayMethod === "cash") {
+        // Exact, then the notes that cover the balance
+        html += '<div class="quick"><button class="toolbtn exact" data-exact>Exact</button>' +
+          [20, 50, 100, 200, 500, 1000].filter(function (v) { return v > remaining; }).slice(0, 4).map(function (v) {
+            return '<button class="toolbtn" data-quick="' + v + '">₱' + v + '</button>';
+          }).join("") + '</div>';
         var tendered = state.payTendered === "" ? null : Number(state.payTendered);
         var change = (tendered != null && !isNaN(tendered)) ? tendered - remaining : null;
         html += '<div class="cash-row">' +
-          '<div><div class="lbl">Tendered</div>' +
+          '<div><div class="lbl">Cash received</div>' +
           '<input id="cashTendered" type="text" inputmode="decimal" autocomplete="off" ' +
-            'placeholder="0.00" value="' + (state.payTendered === "" ? "" : state.payTendered) + '" /></div>' +
+            'placeholder="0.00" value="' + esc(state.payTendered) + '" /></div>' +
           '<div><div class="lbl">Change</div>' +
           '<div class="val change ' + (change == null ? "" : (change >= 0 ? "pos" : "neg")) + '">' +
             (change == null ? "—" : money(Math.max(0, change))) + '</div></div>' +
           '</div>';
-        // quick-tender buttons
-        html += '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px">';
-        var quickAmounts = [
-          { label: "Exact", value: remaining },
-          { label: "₱20",   value: 20 },
-          { label: "₱50",   value: 50 },
-          { label: "₱100",  value: 100 },
-          { label: "₱200",  value: 200 },
-          { label: "₱500",  value: 500 },
-          { label: "₱1000", value: 1000 }
-        ];
-        // pick the ones >= remaining (plus Exact), keep it tight
-        var picks = [quickAmounts[0]];
-        for (var qi = 1; qi < quickAmounts.length; qi++) {
-          if (quickAmounts[qi].value >= remaining) picks.push(quickAmounts[qi]);
-          if (picks.length >= 5) break;
-        }
-        picks.forEach(function (q) {
-          html += '<button class="toolbtn" data-quick="' + q.value + '" style="padding:8px 4px;font-size:12px">' + q.label + '</button>';
-        });
-        html += '</div>';
       } else {
         // for non-cash, just amount + optional reference
         html += '<div class="cash-row">' +
@@ -2220,60 +2368,22 @@ body:not(.role-owner) .owner-only { display: none !important; }
           '<input id="payRef" type="text" autocomplete="off" placeholder="ref/txn no." value="' + esc(state.payReference || "") + '" /></div>' +
           '</div>';
       }
-
-      html += '<button class="toolbtn" id="addPaymentBtn" style="width:100%;margin-bottom:10px;background:var(--panel2)">+ Add this payment</button>';
     }
 
-    // ---- complete button ----
-    var canComplete = state.cart.length > 0 && paid + 0.005 >= total;
-    html += '<button class="complete-btn" id="completeSaleBtn"' + (canComplete ? "" : " disabled") +
+    html += '<button class="complete-btn" id="completeSaleBtn"' + (payReady() ? "" : " disabled") +
       '>Complete Sale · ' + money(total) + '</button>';
-
-    c.innerHTML = html;
-    wireCartInputs(remaining);
+    if (remaining > 0) {
+      html += '<button class="toolbtn" id="addPaymentBtn" style="width:100%;margin-top:10px;background:var(--panel2)">+ Take part of it this way, the rest another way</button>';
+    }
+    // the screen also redraws when another till sells: don't interrupt someone typing
+    var el = document.activeElement, id = el && b.contains(el) ? el.id : "", at = id && el.selectionStart;
+    b.innerHTML = html;
+    wirePay(remaining);
+    var again = id && document.getElementById(id);
+    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(at, at); } catch (e) {} }
   }
 
-  function wireCartInputs(remaining) {
-    var customBtn = document.getElementById("addCustomBtn");
-    if (customBtn) customBtn.addEventListener("click", promptCustomItem);
-
-    var sdBtn = document.getElementById("saleDiscountBtn");
-    if (sdBtn) sdBtn.addEventListener("click", promptSaleDiscount);
-
-    var addBtn = document.getElementById("addPaymentBtn");
-    if (addBtn) {
-      addBtn.addEventListener("click", function () {
-        var ct = document.getElementById("cashTendered");
-        var refEl = document.getElementById("payRef");
-        var rawAmount = ct ? ct.value : "";
-        if (rawAmount === "") {
-          // blank amount = pay the remaining balance (cash, GCash, Maya, card...)
-          rawAmount = remaining.toFixed(2);
-        }
-        var amt = Number(rawAmount);
-        if (isNaN(amt) || amt <= 0) { toast("Enter a payment amount"); return; }
-
-        if (state.activePayMethod === "cash") {
-          // tendered may exceed remaining (change); amount applied = remaining
-          var applied = Math.min(amt, remaining);
-          var tendered = amt;
-          addPayment("cash", applied, tendered, "");
-        } else {
-          var applied2 = Math.min(amt, remaining);
-          addPayment(state.activePayMethod, applied2, null, refEl ? refEl.value.trim() : "");
-        }
-      });
-    }
-
-    // quick-tender buttons
-    document.querySelectorAll("[data-quick]").forEach(function (q) {
-      q.addEventListener("click", function () {
-        var v = Number(q.getAttribute("data-quick"));
-        state.payTendered = String(v);
-        renderCart();
-      });
-    });
-
+  function wirePay(remaining) {
     // Live-update change for cash tendered input — patches the change cell
     // in place, doesn't re-render (would lose focus / scramble typing).
     var ct = document.getElementById("cashTendered");
@@ -2291,6 +2401,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
           try { ct.setSelectionRange(pos, pos); } catch (e) {}
         }
         state.payTendered = cleaned;
+        document.getElementById("completeSaleBtn").disabled = !payReady();
         if (state.activePayMethod === "cash") {
           var t = cleaned === "" ? null : Number(cleaned);
           var change = (t != null && !isNaN(t)) ? t - remaining : null;
@@ -2590,6 +2701,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   function showReceipt(r) {
+    closePay();
     document.getElementById("receiptOverlay").classList.remove("hidden");
     var html = '<div class="receipt-head">' +
       '<div class="check">✅</div>' +
@@ -2652,6 +2764,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
     });
     document.getElementById("posView").classList.toggle("hidden", v !== "pos");
     document.getElementById("inventoryView").classList.toggle("hidden", v !== "inventory");
+    document.body.classList.toggle("view-pos", v === "pos");
+    document.documentElement.classList.toggle("fit-pos", v === "pos");
+    document.body.classList.remove("cart-open");
     render();
   }
 
@@ -2969,24 +3084,11 @@ body:not(.role-owner) .owner-only { display: none !important; }
     });
     // POS clicks
     document.getElementById("productGrid").addEventListener("click", function (e) {
+      if (e.target.id === "gridMore") { state.gridMax += GRID_STEP; renderProductGrid(); return; }
       var tile = e.target.closest(".product-tile");
       if (tile && !tile.disabled) addToCart(tile.getAttribute("data-pid"));
     });
     document.getElementById("cartContent").addEventListener("click", function (e) {
-      var payBtn = e.target.closest("[data-pay]");
-      if (payBtn) {
-        state.activePayMethod = payBtn.getAttribute("data-pay");
-        state.payTendered = "";
-        state.payReference = "";
-        renderCart();
-        return;
-      }
-      var payRemove = e.target.closest("[data-pay-remove]");
-      if (payRemove) {
-        removePayment(payRemove.getAttribute("data-pay-remove"));
-        return;
-      }
-      if (e.target.id === "completeSaleBtn") { completeSale(); return; }
       var btn = e.target.closest("[data-cact]");
       if (!btn) return;
       var act = btn.getAttribute("data-cact"), lid = btn.getAttribute("data-lid");
@@ -2994,6 +3096,35 @@ body:not(.role-owner) .owner-only { display: none !important; }
       else if (act === "dec") lineChange(lid, -1);
       else if (act === "rm") lineRemove(lid);
       else if (act === "disc") promptLineDiscount(lid);
+    });
+    // phone bar and payment
+    document.getElementById("barCart").addEventListener("click", function () { toggleCart(!document.body.classList.contains("cart-open")); });
+    document.getElementById("barPay").addEventListener("click", openPay);
+    var payOverlay = document.getElementById("payOverlay");
+    document.getElementById("payClose").addEventListener("click", closePay);
+    payOverlay.addEventListener("click", function (e) { if (e.target === payOverlay) closePay(); });
+    document.getElementById("payBody").addEventListener("click", function (e) {
+      if (state.completing) return;
+      var t = e.target.closest("button"); if (!t) return;
+      if (t.hasAttribute("data-pay")) {
+        state.activePayMethod = t.getAttribute("data-pay");
+        state.payTendered = ""; state.payReference = "";
+        renderPay();
+      } else if (t.hasAttribute("data-exact")) {
+        state.payTendered = r2(amountRemaining()).toFixed(2);
+        finishSale();
+      } else if (t.hasAttribute("data-quick")) {
+        state.payTendered = t.getAttribute("data-quick");
+        renderPay();
+      } else if (t.hasAttribute("data-pay-remove")) removePayment(t.getAttribute("data-pay-remove"));
+      else if (t.id === "addPaymentBtn") takePayment();
+      else if (t.id === "completeSaleBtn") finishSale();
+    });
+    // the menu on the selling screen closes after any choice or a tap elsewhere
+    var menuBtn = document.getElementById("menuBtn"), menu = document.getElementById("moreMenu");
+    document.addEventListener("click", function (e) {
+      var open = !!e.target.closest("#menuBtn") && !menu.classList.contains("open");
+      menu.classList.toggle("open", open); menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
     document.getElementById("cartClearBtn").addEventListener("click", function () {
       if (state.cart.length > 0 && !cartLocked() && confirm("Clear the cart?")) clearCart();
@@ -3065,6 +3196,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
         rOverlay.classList.add("hidden");
         setOverlay.classList.add("hidden");
         heldOverlay.classList.add("hidden");
+        closePay(); menu.classList.remove("open");
         document.getElementById("suppliersOverlay").classList.add("hidden");
         document.getElementById("supplierFormOverlay").classList.add("hidden");
         document.getElementById("restockOverlay").classList.add("hidden");
@@ -3293,6 +3425,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       return;
     }
     if (state.view === "pos") {
+      document.getElementById("receiptOverlay").classList.add("hidden");     // the next customer has started
       addToCart(p.id);
       flashScan("Added: " + p.name, true);
     } else {
