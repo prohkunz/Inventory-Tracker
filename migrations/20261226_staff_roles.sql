@@ -103,14 +103,15 @@ create policy "staff" on public.held_sales for all to authenticated
   using (public.can_sell(store_id)) with check (public.can_sell(store_id));
 drop policy if exists "open shift" on public.cash_shifts;
 create policy "open shift" on public.cash_shifts for insert to authenticated
-  with check (public.can_sell(store_id)
+  with check (public.can_sell(store_id) and user_id = auth.uid()
+              and status = 'open' and closed_at is null and counted_cash is null and expected_cash is null and variance is null
               and exists (select 1 from public.cash_drawers d where d.id = drawer_id and d.store_id = cash_shifts.store_id));
 drop policy if exists "close shift" on public.cash_shifts;
 create policy "close shift" on public.cash_shifts for update to authenticated
   using (public.can_sell(store_id)) with check (public.can_sell(store_id));
 drop policy if exists "add movement" on public.cash_movements;
 create policy "add movement" on public.cash_movements for insert to authenticated
-  with check (public.can_sell(store_id)
+  with check (public.can_sell(store_id) and user_id = auth.uid()
               and exists (select 1 from public.cash_shifts s
                            where s.id = shift_id and s.store_id = cash_movements.store_id and s.status = 'open'));
 
@@ -208,6 +209,7 @@ create table if not exists public.stock_receipts (
   supplier_name  text not null default '',
   note           text not null default '',
   client_key     uuid not null,                   -- made on the device; blocks duplicate re-sends
+  lines_hash     text not null default '',        -- what was sent, to tell a re-send from a changed count
   needs_review   boolean not null default false,
   created_at     timestamptz not null default now(),
   unique (store_id, client_key)
@@ -222,6 +224,7 @@ create table if not exists public.stock_receipt_items (
   expected    integer,                            -- null: there was no order to compare with
   received    integer not null check (received >= 0)
 );
+alter table public.stock_receipts add column if not exists lines_hash text not null default '';
 create index if not exists stock_receipts_store_idx     on public.stock_receipts (store_id, created_at desc);
 create index if not exists stock_receipt_items_rec_idx  on public.stock_receipt_items (receipt_id);
 alter table public.stock_receipts      enable row level security;
@@ -257,7 +260,7 @@ create or replace function public.receive_stock(
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid(); v_id uuid; v_po record; v_sup text := ''; v_line jsonb; r record; v_p record;
-  v_qty numeric; v_who text; v_odd boolean := false;
+  v_qty numeric; v_who text; v_odd boolean := false; v_hash text := md5(p_lines::text); v_old text;
 begin
   if not public.can_receive(p_store) then raise exception 'This login cannot receive stock'; end if;
   if p_client_key is null then raise exception 'Missing key'; end if;
@@ -278,8 +281,12 @@ begin
     if v_po.id is null then raise exception 'Purchase order not found'; end if;
   end if;
   -- a re-send of a count that already arrived (checked after the lock, so two sends can't both pass)
-  select id into v_id from public.stock_receipts where store_id = p_store and client_key = p_client_key;
-  if v_id is not null then return v_id; end if;
+  select id, lines_hash into v_id, v_old from public.stock_receipts where store_id = p_store and client_key = p_client_key;
+  if v_id is not null then
+    -- never answer "done" to amounts that were not added
+    if v_old <> v_hash then raise exception 'This count was already received with other amounts. Ask the owner to check it'; end if;
+    return v_id;
+  end if;
   if p_po_id is not null then
     if v_po.status = 'received' then raise exception 'This purchase order was already received'; end if;
     select coalesce((select name from public.suppliers where id = v_po.supplier_id), v_po.supplier_name, '') into v_sup;
@@ -288,11 +295,12 @@ begin
   select coalesce(nullif(m.display_name, ''), u.email, '') into v_who
     from public.store_members m join auth.users u on u.id = m.user_id where m.store_id = p_store and m.user_id = v_uid;
   begin
-    insert into public.stock_receipts (store_id, po_id, user_id, received_by, supplier_name, note, client_key)
-    values (p_store, p_po_id, v_uid, coalesce(v_who, ''), v_sup, left(coalesce(trim(p_note), ''), 500), p_client_key)
+    insert into public.stock_receipts (store_id, po_id, user_id, received_by, supplier_name, note, client_key, lines_hash)
+    values (p_store, p_po_id, v_uid, coalesce(v_who, ''), v_sup, left(coalesce(trim(p_note), ''), 500), p_client_key, v_hash)
     returning id into v_id;
   exception when unique_violation then
-    select id into v_id from public.stock_receipts where store_id = p_store and client_key = p_client_key;
+    select id, lines_hash into v_id, v_old from public.stock_receipts where store_id = p_store and client_key = p_client_key;
+    if v_old <> v_hash then raise exception 'This count was already received with other amounts. Ask the owner to check it'; end if;
     return v_id;
   end;
 

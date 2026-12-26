@@ -80,6 +80,10 @@ const owner = (q) => sql(`set role authenticated; set request.jwt.claim.sub='000
   await m.context().setOffline(false);
   // the server records it but the answer is lost
   await m.route(/receive_stock/, async (r) => { await r.fetch(); await r.abort(); }); await m.tap("#send"); await idle(m, 1200); await m.unroute(/receive_stock/);
+  await m.tap("#sendOver [data-close]"); await scan("4800000000011");
+  ok((await row("Kape").locator(".n").textContent()) === "22" && /sent but no answer/.test(await m.textContent("#scanMsg")), "After a lost answer nothing can be added to that count", await m.textContent("#scanMsg"));
+  await m.reload(); await idle(m, 1800); await m.tap("#resume"); await scan("4800000000011");
+  ok((await row("Kape").locator(".n").textContent()) === "22", "It stays locked after closing the app"); await m.tap("#finish");
   await m.tap("#send"); await idle(m, 1800);
   ok(+sql(`select quantity from products where id='${KAPE}'`) === q0 + 22 && sql("select count(*) from stock_receipts") === "1", "Sending again after a lost answer adds the stock once", sql(`select quantity from products where id='${KAPE}'`) + " from " + q0);
   ok(/Count sent/.test(await m.textContent("#homeMsg")) && !/Alpha/.test(await m.textContent("#orders")), "The delivery leaves the list");
@@ -91,6 +95,19 @@ const owner = (q) => sql(`set role authenticated; set request.jwt.claim.sub='000
   // ---- cashier opens the restocking app
   const x = await page(phone, "/restock/"); await x.fill("#email", "ana@shop.ph"); await x.fill("#pw", "x"); await x.tap("#go"); await idle(x, 1200);
   ok(/isn't set up for restocking/.test(await x.textContent("#stores")), "A cashier login can't use the restocking app");
+
+  // ---- a login that restocks in one store and sells in another
+  sql(`insert into stores (id,name) values ('a0000000-0000-0000-0000-0000000000f2','Second Shop'); insert into store_members (store_id,user_id,role) values ('a0000000-0000-0000-0000-0000000000f2','00000000-0000-0000-0000-00000000000c','stock')`);
+  const y = await main("ana@shop.ph", tablet); if (await y.locator("#storeScreen").isHidden()) await y.click("#switchStoreLink"); await idle(y);
+  await y.click('[data-store="a0000000-0000-0000-0000-0000000000f2"]'); await idle(y, 1200); const at = y.url();
+  await y.goto(BASE + "/"); await idle(y, 2500);
+  ok(/restock\/$/.test(at) && !/restock/.test(y.url()) && await y.locator("#storeScreen").isVisible(), "It can get back to the till after restocking", at + " then " + y.url());
+  sql("delete from stores where id='a0000000-0000-0000-0000-0000000000f2'");
+
+  // ---- prices written the way people write them
+  await o.setInputFiles("input[type=file]", { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from('Name,Quantity,Unit Price,Cost Price\nCsvA,"1,200","\u20b11,250.00",PHP 900\nCsvB,3,45.50,\nCsvC,3,forty,2\nCsvD,-2,"1,5",1\nCsvE,-2,10,1\n') }); await idle(o, 1800);
+  const csv = sql("select string_agg(name||' '||quantity||' '||price::float||' '||cost_price::float, '; ' order by name) from products where name like 'Csv%'");
+  ok(csv === "CsvA 1200 1250 900; CsvB 3 45.5 0; CsvE 0 10 1", "Import reads commas and peso signs and leaves out what isn't a number", csv);
 
   // ---- owner sees the differences and hands out roles
   await o.click("#restockBtn"); await idle(o, 1200); const rb = await o.textContent("#restockBody");

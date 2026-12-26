@@ -90,6 +90,7 @@ select t_assert(t_fails(format($q$select invite_member(%L,'z@z.ph','cashier')$q$
 select t_assert(t_fails($q$insert into sales(store_id,total,payment) select id,1,'cash' from stores$q$), 'Cashier cannot write sales directly');
 insert into cash_movements(store_id, shift_id, type, amount, reason) values (:'hans_store','30000000-0000-0000-0000-000000000001','out',50,'ice');
 select t_assert((select count(*) from cash_movements)=1, 'Cashier can record paid out');
+select t_assert(t_fails(format($q$insert into cash_movements(store_id, shift_id, user_id, type, amount, reason) values (%L,'30000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-00000000000a','out',500,'x')$q$, :'hans_store')), 'Cash cannot be recorded in someone else''s name');
 select t_assert(t_fails(format($q$insert into history(store_id,type,name,detail) values (%L,'edit','note','cashier note')$q$, :'hans_store')), 'Cashier cannot add history lines');
 select t_assert(t_fails(format($q$insert into history(store_id,user_id,type,name) values (%L,'00000000-0000-0000-0000-00000000000a','edit','spoof')$q$, :'hans_store')), 'Cashier cannot write history as someone else');
 select t_assert((select count(*) from list_members(:'hans_store'))=2, 'Members list shows owner + cashier');

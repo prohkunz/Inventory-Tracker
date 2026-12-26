@@ -38,6 +38,7 @@ select t_assert(t_fails(format('select mark_sale_reviewed(%L)', :'o2')), 'Cashie
 reset role;
 insert into cash_drawers (id,store_id,name) values ('22000000-0000-0000-0000-000000000001',:'st','Till 2');
 set role authenticated;
+select t_assert(t_fails(format($q$insert into cash_shifts (store_id,drawer_id,staff_name,opening_float,status,counted_cash) values (%L,'22000000-0000-0000-0000-000000000001','x',0,'closed',900)$q$, :'st')), 'A shift cannot be created already closed');
 insert into cash_shifts (id,store_id,drawer_id,staff_name,opening_float) values ('33000000-0000-0000-0000-000000000001',:'st','22000000-0000-0000-0000-000000000001','Lea',500);
 select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quantity":2,"unit_price":20,"line_total":40}]','[{"method":"cash","amount":40}]',0,false,'33000000-0000-0000-0000-000000000001') as sh1 \gset
 insert into cash_movements (store_id,shift_id,type,amount,reason) values (:'st','33000000-0000-0000-0000-000000000001','out',100,'ice');
