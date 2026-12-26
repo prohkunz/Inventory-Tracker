@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Restocking</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#1a1714" />
+<link rel="icon" type="image/png" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Restocking" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<style>
+  :root { --bg:#1a1714; --panel:#23201c; --panel2:#2c2823; --line:#3a352e; --text:#ece6dc; --muted:#a59c8c;
+    --accent:#7fae6a; --onAccent:#14180f; --warn:#e0b13c; --bad:#e08070; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; min-height:100vh;
+    padding:env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom)); }
+  .hidden { display:none !important; }
+  .wrap { max-width:640px; margin:0 auto; padding:14px; }
+  h1 { font-size:20px; } h2 { font-size:15px; margin:18px 0 8px; }
+  p, .muted { color:var(--muted); font-size:14px; }
+  button, input, textarea, select { font:inherit; color:var(--text); border-radius:10px; border:1px solid var(--line);
+    background:var(--panel2); min-height:48px; padding:10px 14px; touch-action:manipulation; }
+  button { cursor:pointer; font-weight:600; }
+  button:disabled { opacity:.5; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  input, textarea { width:100%; }
+  .main { background:var(--accent); color:var(--onAccent); border-color:var(--accent); }
+  .stack > * + * { margin-top:10px; }
+  .top { display:flex; align-items:center; gap:10px; }
+  .top > div { flex:1; min-width:0; }
+  .row { display:block; width:100%; text-align:left; background:var(--panel); padding:14px; margin-bottom:8px; }
+  .row small { display:block; color:var(--muted); font-weight:400; font-size:14px; }
+  .line { display:grid; grid-template-columns:1fr auto; gap:6px 10px; align-items:center; background:var(--panel);
+    border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .line.last { border-color:var(--accent); }
+  .line.unknown { border-color:var(--warn); }
+  .line .nm { font-weight:600; overflow-wrap:anywhere; }
+  .line .sk { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .step { display:flex; gap:6px; }
+  .step button { min-width:48px; padding:0; font-size:22px; }
+  .step .n { min-width:64px; font-size:20px; font-variant-numeric:tabular-nums; }
+  .scan { display:flex; gap:8px; margin:12px 0; }
+  .scan input { flex:1; min-width:0; }
+  .foot { position:fixed; left:0; right:0; bottom:0; background:var(--panel); border-top:1px solid var(--line);
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .foot > div { max-width:640px; margin:0 auto; display:flex; gap:8px; }
+  .foot .main { flex:1; min-height:54px; }
+  .msg { min-height:22px; font-size:14px; color:var(--warn); }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--accent); }
+  .over { position:fixed; inset:0; background:#000a; display:grid; place-items:center; padding:14px; z-index:5; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; width:100%; max-width:380px; max-height:94vh; overflow:auto; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:12px 0; }
+  .pad button { min-height:56px; font-size:22px; }
+  .val { font-size:34px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; }
+  video { width:100%; border-radius:10px; background:#000; display:block; }
+</style>
+</head>
+<body>
+<div class="wrap hidden" id="signin"><div class="stack">
+  <h1>Restocking</h1>
+  <p>Sign in with your restocking login.</p>
+  <input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" />
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" />
+  <button class="main" id="go" style="width:100%">Sign in</button>
+  <div class="msg err" id="signMsg" role="alert"></div>
+</div></div>
+
+<div class="wrap hidden" id="stores"><h1>Choose a store</h1><div id="storeList" style="margin-top:12px"></div>
+  <p id="storeMsg"></p><button data-out style="margin-top:12px">Sign out</button></div>
+
+<div class="wrap hidden" id="home">
+  <div class="top"><div><h1 id="shop"></h1><p id="who"></p></div><button data-out>Sign out</button></div>
+  <div class="msg" id="homeMsg" role="status"></div>
+  <button class="row main" id="resume"></button>
+  <h2>Deliveries on order</h2><div id="orders"></div>
+  <h2>Something else arrived</h2>
+  <button class="row" id="free">Delivery without an order<small>The owner will be asked to check it</small></button>
+  <button id="reload">Refresh</button>
+</div>
+
+<div class="wrap hidden" id="count">
+  <div class="top"><button id="back">Back</button><div><h1 id="countTitle"></h1></div></div>
+  <p style="margin-top:8px">Scan every item, or tap an amount to type it. Enter what you actually count.</p>
+  <div class="scan">
+    <!-- inputmode=none: handheld scanners type here without the on-screen keyboard opening -->
+    <input id="scan" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ready to scan" aria-label="Barcode" />
+    <button id="cam">Camera</button><button id="find">Search</button>
+  </div>
+  <div class="msg" id="scanMsg" role="status"></div>
+  <div id="lines"></div>
+</div>
+<div class="foot hidden" id="foot"><div><button class="main" id="finish">Finish count</button></div></div>
+
+<div class="over hidden" id="padOver"><div class="box"><div id="padName"></div><div class="val" id="padVal">0</div>
+  <div class="pad" id="pad"></div><button class="main" id="padOk" style="width:100%">Set amount</button></div></div>
+
+<div class="over hidden" id="findOver"><div class="box stack"><input id="findQ" placeholder="Product name or barcode" aria-label="Search products" />
+  <div id="findList"></div><button data-close style="width:100%">Close</button></div></div>
+
+<div class="over hidden" id="camOver"><div class="box stack"><video id="video" playsinline muted></video>
+  <div class="msg" id="camMsg" role="status"></div><button id="camClose" style="width:100%">Done scanning</button></div></div>
+
+<div class="over hidden" id="sendOver"><div class="box stack"><h1>Send this count?</h1><p id="sendSum"></p>
+  <textarea id="note" rows="2" maxlength="500" placeholder="Note for the owner (damaged, missing…)" aria-label="Note"></textarea>
+  <div class="msg err" id="sendMsg" role="alert"></div>
+  <button class="main" id="send" style="width:100%">Send count</button><button data-close style="width:100%">Keep counting</button></div></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  // same project as the selling app; a key pair saved on this device (test project) overrides it
+  var cfg = { url: "https://wsgjlxvvigyphdrgotop.supabase.co", key: "sb_publishable_i6Nyik-bNZdyljM1E2t2xQ_LBduKrrz" };
+  try { var c = JSON.parse(localStorage.getItem("inv.cfg.v1") || "null"); if (c && c.url && c.key) cfg = c; } catch (e) {}
+  // iPhones have no built-in barcode reader in the browser; this one loads only when it is needed
+  var READER = "https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/polyfill.js";
+
+  var sb, user, stores = [], store = null, products = [], orders = [], draft = null, sending = false;
+
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function load(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function key(n) { return "restock." + n + ".v1." + user.id + "." + (store ? store.id : ""); }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+  function msg(id, text, kind) { $(id).textContent = text || ""; $(id).className = "msg" + (kind ? " " + kind : ""); }
+  function show(id) {
+    ["signin", "stores", "home", "count"].forEach(function (x) { $(x).classList.toggle("hidden", x !== id); });
+    $("foot").classList.toggle("hidden", id !== "count");
+    if (id === "count") focusScan();
+  }
+  function overlayOpen() { return !!document.querySelector(".over:not(.hidden)"); }
+
+  // the library retries for several seconds without internet; use the saved copy sooner than that
+  function quick(p) {
+    if (navigator.onLine === false) return Promise.reject(new Error("offline"));
+    return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error("timeout")); }, 15000); })]);
+  }
+
+  /* ---- sign in and store ---- */
+  async function signedIn(u) {
+    user = u;
+    var r = await quick(sb.rpc("accept_invites").then(function () {
+      return sb.from("store_members").select("role, stores(id, name)").eq("user_id", user.id);
+    })).then(null, function (e) { return { error: e }; });
+    if (r.error) stores = load("restock.stores.v1." + user.id) || [];
+    else {
+      stores = (r.data || []).filter(function (m) { return m.stores && m.role !== "cashier"; })
+        .map(function (m) { return { id: m.stores.id, name: m.stores.name, role: m.role }; });
+      save("restock.stores.v1." + user.id, stores);
+    }
+    if (stores.length === 1) return open(stores[0]);
+    $("storeList").innerHTML = stores.map(function (s, i) { return '<button class="row" data-store="' + i + '">' + esc(s.name) + '</button>'; }).join("");
+    $("storeMsg").textContent = stores.length ? "" : r.error ? "Can't reach the server. Check the internet connection and open the app again."
+      : "This login isn't set up for restocking. Ask the owner to change it under Team.";
+    show("stores");
+  }
+  async function signOut() {
+    await sb.auth.signOut({ scope: "local" }).then(null, function () {});
+    user = store = draft = null; $("pw").value = ""; show("signin");
+  }
+  async function open(s) { store = s; draft = load(key("draft")); msg("homeMsg", ""); await refresh(); goHome(); }
+
+  async function fetchProducts() {
+    var out = [];
+    while (true) {                                     // the server sends at most 1,000 at a time
+      var r = await sb.from("restock_products").select("*").eq("store_id", store.id).order("name").order("id").range(out.length, out.length + 999);
+      if (r.error) throw r.error;
+      out = out.concat(r.data); if (r.data.length < 1000) return out;
+    }
+  }
+  async function refresh() {
+    try {
+      var o = await quick(sb.rpc("open_deliveries", { p_store: store.id }));
+      if (o.error) throw o.error;
+      orders = o.data || []; products = await quick(fetchProducts());
+      save(key("data"), { orders: orders, products: products }); msg("homeMsg", "");
+    } catch (e) {
+      var d = load(key("data")) || { orders: [], products: [] };
+      orders = d.orders; products = d.products;
+      msg("homeMsg", /cannot receive/.test(e.message || "") ? "This login can no longer receive stock. Ask the owner."
+        : "No connection. You can keep counting and send it later.");
+    }
+  }
+  function goHome() {
+    $("shop").textContent = store.name; $("who").textContent = user.email;
+    $("resume").classList.toggle("hidden", !draft);
+    if (draft) $("resume").innerHTML = "Continue your count<small style=\"color:inherit\">" + esc(draft.title) + ", " + total() + " items so far</small>";
+    $("orders").innerHTML = orders.map(function (o, i) {
+      return '<button class="row" data-order="' + i + '">' + esc(o.supplier) + '<small>Ordered ' +
+        new Date(o.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) + '</small></button>';
+    }).join("") || "<p>None at the moment.</p>";
+    show("home");
+  }
+
+  /* ---- counting ---- */
+  function total() { return draft.lines.reduce(function (n, l) { return n + l.qty; }, 0); }
+  function start(order) {
+    if (draft && !confirm("You have an unfinished count for " + draft.title + ". Discard it and start a new one?")) return;
+    draft = { key: uuid(), po: order ? order.id : null, title: order ? order.supplier : "Delivery without an order", last: null, note: "",
+      lines: order ? order.items.map(function (i) { return { pid: i.product_id, name: i.name, sku: i.sku, qty: 0 }; }) : [] };
+    keep(); openCount();
+  }
+  function keep() { if (!save(key("draft"), draft)) msg("scanMsg", "This device is out of storage. Send this count before closing the app.", "err"); }
+  function openCount() { $("countTitle").textContent = draft.title; msg("scanMsg", ""); render(); show("count"); }
+  function render() {
+    $("lines").innerHTML = draft.lines.map(function (l, i) { return { l: l, i: i }; })
+      .sort(function (a, b) { return (b.i === draft.last) - (a.i === draft.last); })      // latest scan on top
+      .map(function (x) {
+        var l = x.l;
+        return '<div class="line' + (x.i === draft.last ? " last" : "") + (l.pid ? "" : " unknown") + '"><div><div class="nm">' +
+          esc(l.pid ? l.name : "Unknown barcode") + '</div><div class="sk">' + esc(l.pid ? l.sku : l.code + " · put aside for the owner") + '</div></div>' +
+          '<div class="step"><button data-d="-1" data-i="' + x.i + '" aria-label="One less">−</button>' +
+          '<button class="n" data-n="' + x.i + '" aria-label="Type amount">' + l.qty + '</button>' +
+          '<button data-d="1" data-i="' + x.i + '" aria-label="One more">+</button></div></div>';
+      }).join("") || '<p>Nothing counted yet.</p>';
+    $("finish").disabled = !draft.lines.length;
+    $("finish").textContent = "Finish count (" + total() + ")";
+  }
+  function addProduct(p, n) {
+    var i = draft.lines.findIndex(function (l) { return l.pid === p.id; });
+    if (i < 0) i = draft.lines.push({ pid: p.id, name: p.name, sku: p.sku, qty: 0 }) - 1;
+    draft.lines[i].qty = Math.min(100000, draft.lines[i].qty + n); draft.last = i; keep(); render();
+  }
+  function scanned(code) {
+    code = String(code || "").trim(); if (!code || !draft) return "";
+    var low = code.toLowerCase();
+    var p = products.find(function (x) { return x.sku === code; }) || products.find(function (x) { return (x.sku || "").toLowerCase() === low; });
+    var text;
+    if (p) { addProduct(p, 1); text = p.name + ": " + draft.lines[draft.last].qty; msg("scanMsg", text, "ok"); }
+    else {
+      var i = draft.lines.findIndex(function (l) { return !l.pid && l.code === code; });
+      if (i < 0) i = draft.lines.push({ pid: null, code: code, qty: 0 }) - 1;
+      draft.lines[i].qty++; draft.last = i; keep(); render();
+      text = "Not in the product list: " + code; msg("scanMsg", text);
+    }
+    if (navigator.vibrate) navigator.vibrate(p ? 40 : [80, 60, 80]);
+    return text;
+  }
+
+  // Handheld scanner: it types into the focused box and usually ends with Enter.
+  // Some models send no Enter, so a short pause also ends the code.
+  var scanTimer = null;
+  function focusScan() { if (!$("count").classList.contains("hidden") && !overlayOpen()) $("scan").focus({ preventScroll: true }); }
+  function takeScan() { clearTimeout(scanTimer); var v = $("scan").value; $("scan").value = ""; scanned(v); }
+  $("scan").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); takeScan(); } });
+  $("scan").addEventListener("input", function () {
+    clearTimeout(scanTimer);
+    if (/[\r\n\t]/.test($("scan").value)) return takeScan();
+    scanTimer = setTimeout(function () { if ($("scan").value.length >= 3) takeScan(); }, 400);
+  });
+  document.addEventListener("click", function () { setTimeout(focusScan, 0); });
+
+  /* ---- camera ---- */
+  var stream = null, camOn = false;
+  function script(src) {
+    return new Promise(function (ok, no) { var s = document.createElement("script"); s.crossOrigin = "anonymous"; s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  }
+  async function camera() {
+    $("camOver").classList.remove("hidden"); msg("camMsg", "Starting the camera…"); camOn = true;
+    try {
+      if (!navigator.mediaDevices) throw new Error("no camera");
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } });
+      if (!camOn) return stopCam();
+      $("video").srcObject = stream; await $("video").play();
+    } catch (e) { return msg("camMsg", "The camera isn't available. Allow it in the browser's settings, or use Search.", "err"); }
+    var det;
+    try {
+      if (!("BarcodeDetector" in window)) await script(READER);
+      var want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "qr_code"];
+      var have = await window.BarcodeDetector.getSupportedFormats();
+      det = new window.BarcodeDetector({ formats: want.filter(function (f) { return have.indexOf(f) >= 0; }) });
+      await det.detect($("video"));
+    } catch (e) { return msg("camMsg", "The barcode reader couldn't load. Connect to the internet once, or use Search.", "err"); }
+    msg("camMsg", "Point the camera at a barcode.");
+    var last = "", gone = 0;
+    while (camOn) {
+      var found = [];
+      try { found = await det.detect($("video")); } catch (e) {}
+      if (!camOn) break;
+      // one count per item shown: the barcode must leave the picture before it counts again
+      if (!found.length) { if (++gone > 5) last = ""; }
+      else { gone = 0; if (found[0].rawValue !== last) { last = found[0].rawValue; msg("camMsg", scanned(last), "ok"); } }
+      await new Promise(function (z) { setTimeout(z, 120); });
+    }
+  }
+  function stopCam() {
+    camOn = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null; $("video").srcObject = null; $("camOver").classList.add("hidden"); focusScan();
+  }
+
+  /* ---- number pad ---- */
+  var padLine = -1, padText = "";
+  $("pad").innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "⌫"].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join("");
+  function openPad(i) { padLine = i; padText = ""; $("padName").textContent = draft.lines[i].name || draft.lines[i].code; $("padVal").textContent = draft.lines[i].qty; $("padOver").classList.remove("hidden"); }
+  $("pad").addEventListener("click", function (e) {
+    var k = e.target.getAttribute("data-k"); if (!k) return;
+    padText = k === "Clear" ? "" : k === "⌫" ? padText.slice(0, -1) : (padText + k).slice(0, 5);
+    $("padVal").textContent = padText || "0";
+  });
+  $("padOk").addEventListener("click", function () {
+    // OK without typing keeps the amount that was there
+    if (padText !== "" || $("padVal").textContent === "0") draft.lines[padLine].qty = Number(padText || 0);
+    draft.last = padLine; $("padOver").classList.add("hidden"); keep(); render();
+  });
+
+  /* ---- search ---- */
+  function renderFind() {
+    var q = $("findQ").value.trim().toLowerCase();
+    var hit = !q ? [] : products.filter(function (p) { return (p.name + " " + p.sku).toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
+    $("findList").innerHTML = hit.map(function (p) { return '<button class="row" data-pid="' + p.id + '">' + esc(p.name) + '<small>' + esc(p.sku) + '</small></button>'; }).join("") ||
+      (q ? "<p>No product found.</p>" : "");
+  }
+
+  /* ---- send ---- */
+  function askSend() {
+    var zero = draft.lines.filter(function (l) { return l.qty === 0; });
+    $("sendSum").textContent = total() + " items." + (zero.length ? " Not received: " + zero.map(function (l) { return l.name || l.code; }).join(", ") + "." : "");
+    $("note").value = draft.note || ""; msg("sendMsg", ""); $("sendOver").classList.remove("hidden");
+  }
+  async function send() {
+    if (sending) return; sending = true; $("send").disabled = true; msg("sendMsg", "");
+    draft.note = $("note").value; keep();
+    var lines = draft.lines.filter(function (l) { return l.qty > 0 || (l.pid && draft.po); })
+      .map(function (l) { return l.pid ? { product_id: l.pid, quantity: l.qty } : { code: l.code, quantity: l.qty }; });
+    var r = !lines.length ? { error: { message: "Nothing was counted", code: "x" } }
+      : await quick(sb.rpc("receive_stock", { p_store: store.id, p_lines: lines, p_client_key: draft.key, p_po_id: draft.po, p_note: draft.note }))
+          .then(null, function (e) { return { error: { message: String(e) } }; });
+    sending = false; $("send").disabled = false;
+    if (r.error) {
+      // the key stays the same, so sending again can never add the stock twice
+      return msg("sendMsg", r.error.code ? r.error.message : "No connection. Your count is saved on this device. Try again when you're online.", "err");
+    }
+    draft = null; try { localStorage.removeItem(key("draft")); } catch (e) {}
+    $("sendOver").classList.add("hidden");
+    await refresh(); goHome(); msg("homeMsg", "Count sent. Stock is updated.", "ok");
+  }
+
+  /* ---- events ---- */
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) return;
+    if (t.hasAttribute("data-out")) return signOut();
+    if (t.hasAttribute("data-close")) return t.closest(".over").classList.add("hidden");
+    if (t.dataset.store) return open(stores[t.dataset.store]);
+    if (t.dataset.order) return start(orders[t.dataset.order]);
+    if (t.dataset.n) return openPad(+t.dataset.n);
+    if (t.dataset.d) { var l = draft.lines[t.dataset.i]; l.qty = Math.max(0, Math.min(100000, l.qty + Number(t.dataset.d)));
+      // a mistaken scan can be taken off the list; ordered products stay, as zero
+      var ordered = draft.po && (orders.find(function (o) { return o.id === draft.po; }) || { items: [] }).items.some(function (i) { return i.product_id === l.pid; });
+      if (!l.qty && !ordered) { draft.lines.splice(t.dataset.i, 1); draft.last = null; }
+      keep(); return render(); }
+    if (t.dataset.pid) { addProduct(products.find(function (p) { return p.id === t.dataset.pid; }), 0); $("findOver").classList.add("hidden"); return openPad(draft.last); }
+  });
+  $("go").addEventListener("click", async function () {
+    var email = $("email").value.trim(), pw = $("pw").value;
+    if (!email || !pw) return msg("signMsg", "Enter your email and password.", "err");
+    $("go").disabled = true;
+    var r = await sb.auth.signInWithPassword({ email: email, password: pw });
+    $("go").disabled = false;
+    if (r.error) return msg("signMsg", r.error.message, "err");
+    msg("signMsg", ""); signedIn(r.data.user);
+  });
+  $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") $("go").click(); });
+  $("free").addEventListener("click", function () { start(null); });
+  $("resume").addEventListener("click", openCount);
+  $("reload").addEventListener("click", async function () { await refresh(); goHome(); });
+  $("back").addEventListener("click", goHome);
+  $("cam").addEventListener("click", camera); $("camClose").addEventListener("click", stopCam);
+  $("find").addEventListener("click", function () { $("findQ").value = ""; renderFind(); $("findOver").classList.remove("hidden"); $("findQ").focus(); });
+  $("findQ").addEventListener("input", renderFind);
+  $("finish").addEventListener("click", askSend); $("send").addEventListener("click", send);
+
+  (async function () {
+    sb = window.supabase.createClient(cfg.url, cfg.key);
+    var s = await sb.auth.getSession();
+    if (s.data.session) signedIn(s.data.session.user); else show("signin");
+  })();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(function () {});
+})();
+</script>
+</body>
+</html>

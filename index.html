@@ -228,7 +228,7 @@
   .cart-items::-webkit-scrollbar { width:6px; }
   .cart-items::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
   .cart-line { display:grid; gap:8px; align-items:center; padding:9px 0;
-    grid-template-columns:1fr auto auto auto; border-bottom:1px solid var(--line); font-size:13px; }
+    grid-template-columns:1fr auto auto auto auto; border-bottom:1px solid var(--line); font-size:13px; }
   .cart-line:last-child { border-bottom:none; }
   .cart-line .cn { font-weight:600; }
   .cart-line .cp { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); margin-top:2px; }
@@ -481,11 +481,43 @@
     padding:6px 14px; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
   .rtab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
 
+.po-sub { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; padding:12px 20px 6px; }
+.receipt-row { padding:11px 20px; border-bottom:1px solid var(--line); font-size:13px; }
+.receipt-row.flagged { background:var(--warnDim); }
+.receipt-row .pn { font-weight:600; }
+.receipt-row .pm { font-size:12px; color:var(--muted); margin-top:2px; }
+.receipt-row ul { margin:6px 0 6px 18px; }
+.receipt-row .toolbtn { margin-top:6px; }
+
+/* ---- touch screens: every control at least 44px, nothing hidden behind hover ----
+   Only sizes live here, so the design can change without touching the logic. */
+body.touch { --tap:44px; }
+body.touch button, body.touch select, body.touch .modal .x, body.touch .search .clr { min-height:var(--tap); min-width:var(--tap); touch-action:manipulation; }
+body.touch input:not([type=checkbox]) { min-height:var(--tap); font-size:16px !important; }
+body.touch input[type=checkbox] { width:26px !important; height:26px; }
+body.touch .modal .x, body.touch .search .clr { display:grid; place-items:center; }
+body.touch .product-tile { min-height:104px; }
+body.touch .product-tile .pt-name { font-size:15px; }
+body.touch .product-tile .pt-price { font-size:16px; }
+body.touch .product-tile .pt-stock { font-size:12px; }
+body.touch .cart-line { grid-template-columns:auto 1fr auto auto; }
+body.touch .cart-line > div:first-child { grid-column:1 / 4; }
+body.touch .cart-line .ct { grid-column:4; grid-row:1; }
+body.touch .cart-line .qty { grid-column:1; grid-row:2; gap:10px; }
+body.touch .cart-line [data-cact="disc"] { grid-column:3; grid-row:2; }
+body.touch .cart-line [data-cact="rm"] { grid-column:4; grid-row:2; justify-self:end; }
+body.touch .cart-line .cx, body.touch .qbtn { font-size:18px; }
+body.touch .pay-btn { font-size:15px; }
+body.touch .complete-btn { min-height:58px; font-size:17px; }
+body.touch .cart-items { max-height:none; }
+@media (hover:none) { .product-tile:hover:not(:disabled) { filter:none; border-color:var(--line); } }
+
 /* ---- Phase F: stores & roles ---- */
 body.role-cashier .mgr-only,
 body.role-cashier [data-act="edit"], body.role-cashier [data-act="remove"],
 body.role-cashier [data-act="inc"],  body.role-cashier [data-act="dec"],
 body.role-cashier [data-act="changecat"], body.role-cashier [data-void-sale] { display: none !important; }
+body.role-cashier #posView { margin-top:14px; }
 body:not(.role-owner) .owner-only { display: none !important; }
 .store-pill { font-size: 12px; color: var(--muted); }
 .store-pill strong { color: var(--text); }
@@ -601,7 +633,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
       <button class="toolbtn mgr-only" id="reportsBtn">📈 Reports</button>
       <button class="toolbtn mgr-only" id="dashboardBtn">📊 Dashboard</button>
-      <button class="toolbtn" id="historyBtn">🕓 History</button>
+      <button class="toolbtn mgr-only" id="historyBtn">🕓 History</button>
       <button class="toolbtn mgr-only" id="exportBtn">⬇ Export</button>
       <button class="toolbtn mgr-only" id="importBtn">⬆ Import</button>
       <button class="toolbtn" id="signOutBtn">Sign out</button>
@@ -611,7 +643,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
 
   <div class="syncbar"><span class="dot" id="syncDot"></span><span id="syncText">Synced</span></div>
 
-  <div class="view-tabs">
+  <div class="view-tabs mgr-only">
     <button class="view-tab" data-view="pos">🛒 Point of Sale</button>
     <button class="view-tab" data-view="inventory">📦 Inventory</button>
   </div>
@@ -790,6 +822,13 @@ body:not(.role-owner) .owner-only { display: none !important; }
           Print drawer-kick line (for printers with cash drawer)
         </label>
       </div>
+
+      <div class="field-label" style="margin-top:14px">Touch screen (this device)</div>
+      <select class="inline-field" id="setTouch">
+        <option value="auto">Automatic</option>
+        <option value="on">On: large buttons</option>
+        <option value="off">Off: compact, for a mouse</option>
+      </select>
 
       <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="toolbtn" id="settingsTestPrint">🖨 Test receipt</button>
@@ -982,7 +1021,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
      are filtered to the open store and inserts are stamped with its id. The
      server enforces the same rule with row-level security. */
   var STORE_TABLES = { products:1, history:1, sales:1, sale_items:1, payments:1, held_sales:1,
-    suppliers:1, purchase_orders:1, purchase_order_items:1, cash_drawers:1, cash_shifts:1, cash_movements:1 };
+    suppliers:1, purchase_orders:1, purchase_order_items:1, cash_drawers:1, cash_shifts:1, cash_movements:1,
+    pos_products:1, stock_receipts:1 };
+  /* Cashiers never receive cost prices: the server refuses them the tables that hold
+     costs, and they read these views instead (no cost columns). */
+  function productTable() { return isManager() ? "products" : "pos_products"; }
+  function saleFields() { return (isManager() ? "*, sale_items(*)" : "*, sale_items:pos_sale_items(*)") + ", payments(*)"; }
   function stampStore(v) {
     function one(r) { return Object.assign({ store_id: store.id }, r); }
     return Array.isArray(v) ? v.map(one) : one(v);
@@ -1071,7 +1115,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       category: r.category || "Uncategorized",
       quantity: r.quantity,
       price: Number(r.price),
-      cost: Number(r.cost_price || 0),
+      cost: r.cost_price == null ? null : Number(r.cost_price),   // null: this login may not see costs
       lowStock: r.low_stock, added: r.created_at
     };
   }
@@ -1104,9 +1148,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
   async function loadAll() {
     setSync("busy");
     var pRes = await fetchAll(function () {
-      return sb.from("products").select("*").order("created_at", { ascending: false }).order("id");
+      return sb.from(productTable()).select("*").order("created_at", { ascending: false }).order("id");
     });
-    var hRes = await sb.from("history").select("*")
+    var hRes = !isManager() ? { data: [] } : await sb.from("history").select("*")
       .order("created_at", { ascending: false }).limit(HISTORY_CAP);
     var heldRes = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
     if (pRes.error || hRes.error) {
@@ -1121,10 +1165,10 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   async function loadSales() {
-    var res = await sb.from("sales").select("*, sale_items(*), payments(*)")
+    var res = await sb.from("sales").select(saleFields())
       .order("created_at", { ascending: false }).limit(50);
     if (res.error) { toast("Couldn't load sales."); return; }
-    var flagged = await sb.from("sales").select("*, sale_items(*), payments(*)")
+    var flagged = await sb.from("sales").select(saleFields())
       .eq("needs_review", true).order("created_at", { ascending: false }).limit(50);
     var first = flagged.error ? [] : (flagged.data || []);
     state.sales = first.concat((res.data || []).filter(function (s) {
@@ -1140,7 +1184,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   async function fetchSalesRange(from, to) {
     var out = [], PAGE = 500, offset = 0;
     while (true) {
-      var res = await sb.from("sales").select("*, sale_items(*), payments(*)")
+      var res = await sb.from("sales").select(saleFields())
         .gte("created_at", from.toISOString()).lte("created_at", to.toISOString())
         .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + PAGE - 1);
@@ -1481,7 +1525,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
         sku: l.sku || "",
         quantity: l.quantity,
         unit_price: l.unitPrice,
-        unit_cost: l.unitCost || 0,
+        unit_cost: l.unitCost == null ? undefined : l.unitCost,   // left out: the server fills it in
         line_discount: +(l.lineDiscount || 0).toFixed(2),
         line_total: +cartLineTotal(l).toFixed(2),
         is_custom: !!l.isCustom
@@ -1632,7 +1676,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var payload = {
       user_id: user.id,
       label: label,
-      cart: state.cart,
+      cart: state.cart.map(function (l) { var c = Object.assign({}, l); delete c.unitCost; return c; }),   // cashiers can read held sales
       discount: state.saleDiscount || 0,
       discount_note: state.saleDiscountNote || "",
       item_count: state.cart.reduce(function (s, l) { return s + l.quantity; }, 0),
@@ -1684,6 +1728,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       var p = findProduct(l.productId);
       if (!p) return false;
       if (p.quantity < l.quantity) l.quantity = p.quantity;
+      l.unitCost = p.cost;
       return l.quantity > 0;
     });
     // assign fresh lineIds if missing (older holds)
@@ -2587,8 +2632,9 @@ body:not(.role-owner) .owner-only { display: none !important; }
 
   /* ---------- view switching ---------- */
   function setView(v) {
+    if (store && !isManager()) v = "pos";
+    else localStorage.setItem("inv.view", v);
     state.view = v;
-    localStorage.setItem("inv.view", v);
     document.querySelectorAll(".view-tab").forEach(function (t) {
       t.classList.toggle("active", t.getAttribute("data-view") === v);
     });
@@ -2617,7 +2663,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
     if (realtimeChannel) { try { sb.removeChannel(realtimeChannel); } catch (e) {} }
     realtimeChannel = sb.channel("inv-" + store.id)
       .on("postgres_changes",
-          { event: "*", schema: "public", table: "products", filter: "store_id=eq." + store.id },
+          // cashiers can't listen to products, so they hear only that something changed
+          { event: "*", schema: "public", table: isManager() ? "products" : "store_pulse", filter: "store_id=eq." + store.id },
           productsChanged)
       .on("postgres_changes",
           { event: "*", schema: "public", table: "held_sales", filter: "store_id=eq." + store.id },
@@ -2734,7 +2781,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
     }
   }
   async function openStore(s) {
+    if (s.role === "stock") {                    // restocking staff have their own app
+      try { localStorage.setItem(lastStoreKey(), s.id); } catch (e) {}
+      location.href = "restock/"; return;
+    }
     store = s;
+    if (!isManager()) { try { localStorage.removeItem("inv.snap.products.v2." + s.id); } catch (e) {} }   // a manager's copy, with costs
     try { localStorage.setItem(lastStoreKey(), s.id); } catch (e) {}
     document.body.classList.remove("role-owner", "role-manager", "role-cashier");
     document.body.classList.add("role-" + s.role);
@@ -2769,6 +2821,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---------- team (owner / manager) ---------- */
+  function roleName(r) { return r === "stock" ? "restocking" : r; }
   async function openTeam() {
     document.getElementById("teamOverlay").classList.remove("hidden");
     await renderTeam();
@@ -2784,12 +2837,12 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var html = '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Members</div>';
     html += (m.data || []).map(function (u) {
       var me = u.user_id === user.id;
-      var canRemove = !me && u.role !== "owner" && (owner || u.role === "cashier");
+      var canRemove = !me && u.role !== "owner" && (owner || u.role === "cashier" || u.role === "stock");
       var roleCtl = owner && !me && u.role !== "owner"
         ? '<select data-team-role="' + esc(u.user_id) + '" class="toolbtn" style="font-size:12px;padding:5px 8px">' +
-            ['manager','cashier'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + r + '</option>'; }).join("") +
+            ['manager','cashier','stock'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleName(r) + '</option>'; }).join("") +
           '</select>'
-        : '<span class="meta">' + esc(u.role) + '</span>';
+        : '<span class="meta">' + esc(roleName(u.role)) + '</span>';
       return '<div class="team-row"><div class="who">' + esc(u.email) + (me ? ' <span class="meta">(you)</span>' : '') + '</div>' +
         '<div style="display:flex;gap:8px;align-items:center">' + roleCtl +
         (canRemove ? '<button class="toolbtn" data-team-remove="' + esc(u.user_id) + '" style="font-size:12px;padding:5px 10px;color:var(--bad)">Remove</button>' : '') +
@@ -2799,7 +2852,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
     if (pending.length) {
       html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px">Invited — not joined yet</div>';
       html += pending.map(function (i) {
-        return '<div class="team-row"><div class="who">' + esc(i.email) + ' <span class="meta">' + esc(i.role) + '</span></div>' +
+        return '<div class="team-row"><div class="who">' + esc(i.email) + ' <span class="meta">' + esc(roleName(i.role)) + '</span></div>' +
           '<button class="toolbtn" data-team-cancel="' + esc(i.id) + '" style="font-size:12px;padding:5px 10px">Cancel invite</button></div>';
       }).join("");
     }
@@ -2808,11 +2861,13 @@ body:not(.role-owner) .owner-only { display: none !important; }
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<select id="inviteRole" class="team-input" style="flex:1;min-width:140px">' +
           '<option value="cashier">Cashier — sells, opens/closes shifts</option>' +
+          '<option value="stock">Restocking — counts deliveries in, can\'t sell</option>' +
           (owner ? '<option value="manager">Manager — also stock, prices, voids, reports</option>' : '') +
         '</select>' +
         '<button class="addbtn" id="inviteSend">Send invite</button></div>' +
       '<div class="err" id="inviteErr" style="margin-top:8px"></div>' +
-      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div>';
+      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:8px">Restocking staff use their own app: <a href="restock/" target="_blank" style="color:var(--accent)">' + esc(new URL("restock/", location.href).href) + '</a></div>';
     body.innerHTML = html;
   }
   async function teamClick(e) {
@@ -3322,8 +3377,14 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---------- settings UI ---------- */
+  // some touch tills report a mouse as well, so any touch-capable pointer counts
+  function applyTouch() {
+    var t = localStorage.getItem("inv.touch") || "auto";
+    document.body.classList.toggle("touch", t === "on" || (t === "auto" && !!window.matchMedia && matchMedia("(any-pointer: coarse)").matches));
+  }
   function openSettings() {
     settings = loadSettings();
+    document.getElementById("setTouch").value = localStorage.getItem("inv.touch") || "auto";
     document.getElementById("storeNameBox").style.display = store && store.role === "owner" ? "" : "none";
     document.getElementById("setStoreName").value = store ? store.name : "";
     document.getElementById("setShopName").value = settings.shopName || "";
@@ -3359,6 +3420,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
       openDrawer: document.getElementById("setOpenDrawer").checked
     };
     saveSettings(settings);
+    localStorage.setItem("inv.touch", document.getElementById("setTouch").value); applyTouch();
     toast("Settings saved");
     document.getElementById("settingsOverlay").classList.add("hidden");
   }
@@ -3388,6 +3450,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
 
   /* ---------- boot ---------- */
   async function boot() {
+    applyTouch();
     wireApp();
     var cfg = loadCfg();
     if (!cfg || !cfg.url || !cfg.key) {
@@ -3440,7 +3503,38 @@ body:not(.role-owner) .owner-only { display: none !important; }
       .limit(100);
     if (res.error) { toast("Couldn't load purchase orders."); return; }
     state.purchaseOrders = res.data || [];
+    var rec = await sb.from("stock_receipts").select("*, stock_receipt_items(*)")
+      .order("needs_review", { ascending: false }).order("created_at", { ascending: false }).limit(20);
+    state.receipts = rec.error ? [] : (rec.data || []);
     state.posLoaded = true;
+  }
+
+  /* Deliveries counted in the restocking app: who, when, and what differs from the order. */
+  function receiptsHtml() {
+    if (!(state.receipts || []).length) return "";
+    return '<div class="po-sub">Counted by staff</div>' + state.receipts.map(function (r) {
+      var items = r.stock_receipt_items || [];
+      var diffs = items.filter(function (i) { return i.expected != null && i.expected !== i.received; });
+      var unknown = items.filter(function (i) { return !i.product_id && i.expected == null; });
+      var notes = diffs.map(function (i) {
+        var d = i.received - i.expected;
+        return esc(i.name) + ": " + i.received + " counted, " + i.expected + " ordered (" + (d > 0 ? "+" : "\u2212") + Math.abs(d) + ")";
+      }).concat(unknown.map(function (i) { return "Unknown barcode " + esc(i.sku) + " \u00d7" + i.received + " (not added to stock)"; }));
+      if (!r.po_id) notes.unshift("No purchase order to compare with: " +
+        items.filter(function (i) { return i.product_id; }).map(function (i) { return esc(i.name) + " +" + i.received; }).join(", "));
+      return '<div class="receipt-row' + (r.needs_review ? ' flagged' : '') + '" data-receipt="' + r.id + '">' +
+        '<div class="pn">' + esc(r.supplier_name || "Delivery without an order") + '</div>' +
+        '<div class="pm">' + fmtDate(r.created_at) + ' \u00b7 ' + esc(r.received_by || "unknown") + '</div>' +
+        (notes.length ? '<ul>' + notes.map(function (n) { return '<li>' + n + '</li>'; }).join("") + '</ul>' : '<div class="pm" style="color:var(--good)">Matches the order</div>') +
+        (r.note ? '<div class="pm">Note: ' + esc(r.note) + '</div>' : '') +
+        (r.needs_review ? '<button class="toolbtn" data-receipt-ok="' + r.id + '">Mark checked</button>' : '') + '</div>';
+    }).join("") + '<div class="po-sub">Purchase orders</div>';
+  }
+  async function markReceiptChecked(id) {
+    var r = await sb.rpc("mark_receipt_reviewed", { p_receipt: id });
+    if (r.error) { toast(r.error.message); return; }
+    state.receipts.forEach(function (x) { if (x.id === id) x.needs_review = false; });
+    renderPOList();
   }
 
   function findSupplier(id) {
@@ -3538,10 +3632,10 @@ body:not(.role-owner) .owner-only { display: none !important; }
     var b = document.getElementById("restockBody");
     if (!state.posLoaded) { b.innerHTML = '<div class="empty" style="padding:40px">Loading…</div>'; return; }
     if (state.purchaseOrders.length === 0) {
-      b.innerHTML = '<div class="empty" style="padding:48px"><div class="big">📋</div>' +
+      b.innerHTML = receiptsHtml() + '<div class="empty" style="padding:48px"><div class="big">📋</div>' +
         '<div>No purchase orders yet. Create one to receive stock from a supplier.</div></div>'; return;
     }
-    b.innerHTML = state.purchaseOrders.map(function (po) {
+    b.innerHTML = receiptsHtml() + state.purchaseOrders.map(function (po) {
       var sup = findSupplier(po.supplier_id);
       var supName = sup ? sup.name : (po.supplier_name || "Unknown supplier");
       var itemCount = (po.purchase_order_items || []).length;
@@ -3922,6 +4016,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
     document.getElementById("restockClose").addEventListener("click", function () { rsOverlay.classList.add("hidden"); });
     rsOverlay.addEventListener("click", function (e) { if (e.target === rsOverlay) rsOverlay.classList.add("hidden"); });
     document.getElementById("restockBody").addEventListener("click", function (e) {
+      var okBtn = e.target.closest("[data-receipt-ok]");
+      if (okBtn) { markReceiptChecked(okBtn.getAttribute("data-receipt-ok")); return; }
       var row = e.target.closest(".po-row");
       if (row) showPODetail(row.getAttribute("data-po-id"));
     });
@@ -4071,8 +4167,8 @@ body:not(.role-owner) .owner-only { display: none !important; }
           '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--bad)">-' + money(totalDisc) + '</span></div>' +
         '<div class="zr-row"><span>Net Sales</span>' +
           '<span style="font-family:\'Spline Sans Mono\',monospace">' + money(netSales) + '</span></div>' +
-        '<div class="zr-row"><span>Est. Gross Profit</span>' +
-          '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--good)">' + money(grossProfit) + '</span></div>' +
+        (isManager() ? '<div class="zr-row"><span>Est. Gross Profit</span>' +
+          '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--good)">' + money(grossProfit) + '</span></div>' : '') +
       '</div>' +
 
       '<div class="zr-section">' +
@@ -4114,14 +4210,14 @@ body:not(.role-owner) .owner-only { display: none !important; }
       "Gross Sales:    " + money(total),
       "Discounts:     -" + money(disc),
       "Net Sales:      " + money(net),
-      "Est. Profit:    " + money(profit),
+      isManager() ? "Est. Profit:    " + money(profit) : null,
       "",
       "Transactions:   " + txCount,
       "Items Sold:     " + items,
       "Voided:         " + voidCount + (voidCount ? " (" + money(voidTotal) + ")" : ""),
       "",
       "-- Payment Breakdown --"
-    ];
+    ].filter(function (l) { return l !== null; });
     Object.keys(pmMap).forEach(function (k) { lines.push(k + ": " + money(pmMap[k])); });
     if (state.zrCashLines && state.zrCashLines.length) {
       lines.push("", "-- Cash Drawers --");
@@ -5235,7 +5331,7 @@ body:not(.role-owner) .owner-only { display: none !important; }
   }
 
   /* ---- last-known data so the till still opens without a connection ---- */
-  function snapKey(n) { return "inv.snap." + n + ".v2." + (store ? store.id : "none"); }
+  function snapKey(n) { return "inv.snap." + n + ".v2." + (store ? store.id + (isManager() ? "" : ".staff") : "none"); }
   function snapSave(n, obj) { try { localStorage.setItem(snapKey(n), JSON.stringify(obj)); } catch (e) {} }
   function snapLoad(n) { try { return JSON.parse(localStorage.getItem(snapKey(n)) || "null"); } catch (e) { return null; } }
 

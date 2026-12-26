@@ -77,20 +77,20 @@ select t_assert(accept_invites() = 1, 'Carl (confirmed) joins via invite, email 
 select t_assert(accept_invites() = 0, 'Accepting twice is a no-op');
 select t_assert(my_store_role(:'hans_store') = 'cashier', 'Carl is cashier');
 -- ===== cashier powers =====
-select t_assert((select count(*) from products)=2, 'Cashier can see the store products');
+select t_assert((select count(*) from pos_products)=2, 'Cashier can see the store products');
 select t_assert(record_sale_v3(:'hans_store','[{"product_id":"10000000-0000-0000-0000-000000000001","quantity":1,"unit_price":65,"unit_cost":48,"line_total":65}]','[{"method":"cash","amount":100,"tendered":100,"change":35}]',0,'','','aaaaaaaa-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000001') is not null, 'Cashier can ring up a sale');
 select t_assert((select user_id from sales where client_key='aaaaaaaa-0000-0000-0000-000000000003')='00000000-0000-0000-0000-00000000000c', 'Sale records which cashier rang it');
 select t_assert((select shift_id from sales where client_key='aaaaaaaa-0000-0000-0000-000000000003')='30000000-0000-0000-0000-000000000001', 'Sale is linked to the shift');
 select t_assert(t_fails(format($q$insert into products(store_id,name,price) values (%L,'x',1)$q$, :'hans_store')), 'Cashier cannot add products');
 update products set price = 1 where id='10000000-0000-0000-0000-000000000001';
-select t_assert((select price from products where id='10000000-0000-0000-0000-000000000001')=65, 'Cashier cannot change prices');
+select t_assert((select price from pos_products where id='10000000-0000-0000-0000-000000000001')=65, 'Cashier cannot change prices');
 select t_assert(t_fails($q$select void_sale((select id from sales where client_key='aaaaaaaa-0000-0000-0000-000000000003'))$q$), 'Cashier cannot void');
 select t_assert(t_fails($q$select adjust_stock('10000000-0000-0000-0000-000000000001', 5)$q$), 'Cashier cannot adjust stock');
 select t_assert(t_fails(format($q$select invite_member(%L,'z@z.ph','cashier')$q$, :'hans_store')), 'Cashier cannot invite');
 select t_assert(t_fails($q$insert into sales(store_id,total,payment) select id,1,'cash' from stores$q$), 'Cashier cannot write sales directly');
 insert into cash_movements(store_id, shift_id, type, amount, reason) values (:'hans_store','30000000-0000-0000-0000-000000000001','out',50,'ice');
 select t_assert((select count(*) from cash_movements)=1, 'Cashier can record paid out');
-insert into history(store_id,type,name,detail) values (:'hans_store','edit','note','cashier note');
+select t_assert(t_fails(format($q$insert into history(store_id,type,name,detail) values (%L,'edit','note','cashier note')$q$, :'hans_store')), 'Cashier cannot add history lines');
 select t_assert(t_fails(format($q$insert into history(store_id,user_id,type,name) values (%L,'00000000-0000-0000-0000-00000000000a','edit','spoof')$q$, :'hans_store')), 'Cashier cannot write history as someone else');
 select t_assert((select count(*) from list_members(:'hans_store'))=2, 'Members list shows owner + cashier');
 reset role;

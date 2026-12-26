@@ -19,7 +19,7 @@ select t_assert(t_fails($q$select pg_temp.sell('[{"product_id":"11000000-0000-00
 select t_assert(t_fails($q$select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quantity":1,"unit_price":20,"line_total":20}]','[{"method":"cash","amount":0}]',500)$q$), 'Discount larger than the sale is refused');
 select t_assert(t_fails($q$select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quantity":1,"unit_price":20,"line_total":20}]','[{"method":"gcash","amount":50}]')$q$), 'GCash cannot be over-paid');
 select t_assert(t_fails($q$select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quantity":1,"unit_price":"NaN","line_total":"NaN"}]','[{"method":"cash","amount":"NaN"}]')$q$), 'NaN is not a price');
-select t_assert((select quantity from products where id=:'soap')=10, 'Refused sales leave stock untouched');
+select t_assert((select quantity from pos_products where id=:'soap')=10, 'Refused sales leave stock untouched');
 -- cash and change
 select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000001","quantity":1,"unit_price":20,"line_total":20}]','[{"method":"cash","amount":20,"tendered":100,"change":80}]') as c1 \gset
 select t_assert((select tendered=100 and change_amt=80 from sales where id=:'c1'), 'Sale stores cash tendered and change');
@@ -30,7 +30,7 @@ select t_assert((select payment='split' and tendered=20 and change_amt=5 from sa
 -- offline sales are never thrown away
 select pg_temp.sell('[{"product_id":"19999999-0000-0000-0000-000000000009","name":"Old candy","sku":"C1","quantity":2,"unit_price":5,"line_total":10}]','[{"method":"cash","amount":10}]',0,true) as o1 \gset
 select t_assert((select needs_review and review_reason like '%Old candy was deleted%' from sales where id=:'o1'), 'Offline sale of a deleted product is kept and flagged');
-select t_assert((select name='Old candy' and product_id is null from sale_items where sale_id=:'o1'), '...with its name kept on the line');
+select t_assert((select name='Old candy' and product_id is null from pos_sale_items where sale_id=:'o1'), '...with its name kept on the line');
 select pg_temp.sell('[{"product_id":"11000000-0000-0000-0000-000000000002","quantity":12,"unit_price":30,"line_total":360}]','[{"method":"cash","amount":360}]',0,true) as o2 \gset
 select t_assert((select needs_review and review_reason='oversold Sardines (had 10, sold 12)' from sales where id=:'o2'), 'Offline oversell is kept with a readable reason');
 select t_assert(t_fails(format('select mark_sale_reviewed(%L)', :'o2')), 'Cashier cannot clear a review flag');

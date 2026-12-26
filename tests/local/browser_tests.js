@@ -141,7 +141,7 @@ const ok = (c, label, extra) => { c ? pass++ : fail++; console.log((c ? "PASS: "
   await closeAll(p);
 
   // cashier: shift open, sale, close with a shortage
-  const c = await login("ana@shop.ph"); await c.click('[data-view="pos"]'); await search(c, "Kape");
+  const c = await login("ana@shop.ph"); await search(c, "Kape");
   await c.click("#cashBtn"); await idle(c, 900); await c.fill("#cashStaff", "Ana"); await c.fill("#cashFloat", "500"); await c.click('[data-cash-act="start"]'); await idle(c, 900); await closeAll(c);
   await add(c); await c.click("[data-quick]"); await c.click("#addPaymentBtn"); await c.click("#completeSaleBtn"); await idle(c, 1300); await closeAll(c);
   await c.click("#cashBtn"); await idle(c, 900); await c.click('[data-cash-act="close"]'); await c.fill("#cashCounted", "545"); await c.click('[data-cash-act="saveclose"]'); await idle(c, 1200);

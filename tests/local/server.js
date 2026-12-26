@@ -31,7 +31,7 @@ http.createServer((req, res) => {
       p.on("error", () => { res.writeHead(502, cors); res.end(); }); return p.end(body);
     }
     if (url.pathname === "/supabase.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end(fs.readFileSync(process.env.SUPABASE_JS)); }
-    const f = path.join(APP_DIR, url.pathname === "/" ? "index.html" : path.normalize(url.pathname));
+    const f = path.join(APP_DIR, path.normalize(url.pathname.replace(/\/$/, "/index.html")));
     fs.readFile(f, (e, d) => { res.writeHead(e ? 404 : 200, { "content-type": types[path.extname(f)] || "text/plain" }); res.end(e ? "" : d); });
   });
 }).listen(PORT, () => console.log("ready"));

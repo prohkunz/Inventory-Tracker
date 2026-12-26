@@ -17,10 +17,11 @@ db-max-rows = 1000
 jwt-secret = "$JWT_SECRET"
 server-port = $RP
 C
-export USERS='{"owner@shop.ph":"00000000-0000-0000-0000-00000000000a","ana@shop.ph":"00000000-0000-0000-0000-00000000000c"}'
+export USERS='{"owner@shop.ph":"00000000-0000-0000-0000-00000000000a","ana@shop.ph":"00000000-0000-0000-0000-00000000000c","stan@shop.ph":"00000000-0000-0000-0000-00000000000d"}'
 export PORT=${PORT:-8090} PGRST="http://127.0.0.1:$RP"
 "${POSTGREST:-postgrest}" /tmp/$DB.conf >/tmp/$DB.log 2>&1 & P1=$!
 node tests/local/server.js >/tmp/$DB-server.log 2>&1 & P2=$!
 trap 'kill $P1 $P2 2>/dev/null || true' EXIT
 for i in $(seq 40); do curl -sf -o /dev/null http://127.0.0.1:$RP/ && curl -sf -o /dev/null http://127.0.0.1:$PORT/ && break; sleep .25; done
-DB=$DB node tests/local/browser_tests.js
+DB=$DB node "${TESTS:-tests/local/browser_tests.js}"
+[ -n "${TESTS:-}" ] || DB=$DB node tests/local/roles_browser_tests.js

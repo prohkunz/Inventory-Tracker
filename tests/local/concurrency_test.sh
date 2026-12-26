@@ -31,4 +31,13 @@ P=$(one "$O select save_po('$ST',null,'60000000-0000-0000-0000-000000000001','',
 for i in $(seq 8); do psql -X -qAt -d $DB -c "$O select receive_po('$P')" >"$T/r$i" 2>&1 & done; wait
 [ "$(one "select quantity from products where name='RaceA'")" = 12 ] || { echo "FAIL double receive"; exit 1; }
 echo "PASS: 8 simultaneous receives add the stock once"
+K=$(one "select gen_random_uuid()"); R="receive_stock('$ST','[{\"product_id\":\"12000000-0000-0000-0000-000000000001\",\"quantity\":5},{\"product_id\":\"12000000-0000-0000-0000-000000000002\",\"quantity\":5}]'"
+one "update products set quantity=100 where name like 'Race%'"
+for i in $(seq 10); do
+  psql -X -qAt -d $DB -c "$O select $R,'$K')" >"$T/c$i" 2>&1 &                                   # one count, sent 10 times
+  psql -X -qAt -d $DB -c "$O select $R,gen_random_uuid())" >"$T/d$i" 2>&1 &                        # 10 different counts
+  psql -X -qAt -d $DB -c "$O select record_sale_v3('$ST','[$B,$A]','[{\"method\":\"cash\",\"amount\":20}]')" >"$T/e$i" 2>&1 &   # while selling
+done; wait
+[ "$(one "select string_agg(quantity::text,',') from products where name like 'Race%'")" = "145,145" ] || { echo "FAIL receiving while selling"; cat "$T"/[cde]* | sort | uniq -c | head; exit 1; }
+echo "PASS: counts sent twice and at once, while tills sell: stock exact, no deadlock"
 rm -rf "$T"
