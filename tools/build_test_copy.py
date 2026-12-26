@@ -47,4 +47,6 @@ for f in ("manifest.json", "restock/manifest.json"):
     (out / f).write_text(re.sub(r'"((?:short_)?name)": "', r'"\1": "TEST ', s))
 sw = (root / "sw.js").read_text()
 assert sw.count('"inventory-shell-') == 2
+sw, n = re.subn(r"  // the test copy lives.*?\n.*?/test/.*?return;\n", "", sw)     # that rule is for the shop's own worker
+assert n == 1 and "/test/" not in sw
 (out / "sw.js").write_text(sw.replace('"inventory-shell-', '"test-shell-'))
