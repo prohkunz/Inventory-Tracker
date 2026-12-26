@@ -63,7 +63,7 @@
 <div class="wrap hidden" id="signin"><div class="stack">
   <h1>Restocking</h1>
   <p>Sign in with your restocking login.</p>
-  <input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" />
+  <input id="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Username or email" aria-label="Username or email" />
   <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" />
   <button class="main" id="go" style="width:100%">Sign in</button>
   <div class="msg err" id="signMsg" role="alert"></div>
@@ -131,6 +131,7 @@
     var h = Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
     return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
   }
+  var STAFF = "@staff.inventory-pos.invalid";          // logins with a username, made by the owner
   function msg(id, text, kind) { $(id).textContent = text || ""; $(id).className = "msg" + (kind ? " " + kind : ""); }
   function show(id) {
     ["signin", "stores", "home", "count"].forEach(function (x) { $(x).classList.toggle("hidden", x !== id); });
@@ -191,7 +192,7 @@
     }
   }
   function goHome() {
-    $("shop").textContent = store.name; $("who").textContent = user.email;
+    $("shop").textContent = store.name; $("who").textContent = user.email.replace(STAFF, "");
     $("resume").classList.toggle("hidden", !draft);
     if (draft) $("resume").innerHTML = "Continue your count<small style=\"color:inherit\">" + esc(draft.title) + ", " + total() + " items so far</small>";
     $("orders").innerHTML = orders.map(function (o, i) {
@@ -375,7 +376,8 @@
   });
   $("go").addEventListener("click", async function () {
     var email = $("email").value.trim(), pw = $("pw").value;
-    if (!email || !pw) return msg("signMsg", "Enter your email and password.", "err");
+    if (!email || !pw) return msg("signMsg", "Enter your username and password.", "err");
+    if (email.indexOf("@") < 0) email = email.toLowerCase() + STAFF;
     $("go").disabled = true;
     var r = await sb.auth.signInWithPassword({ email: email, password: pw });
     $("go").disabled = false;

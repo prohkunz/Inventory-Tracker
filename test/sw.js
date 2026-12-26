@@ -3,7 +3,7 @@
    Live data always goes to the network — Supabase traffic is never cached. */
 
 // Bump this with every release so every device drops the old copy.
-var CACHE = "test-shell-v7";
+var CACHE = "test-shell-v8";
 
 var CORE = [
   "./",
