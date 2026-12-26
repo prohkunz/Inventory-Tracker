@@ -203,6 +203,13 @@
   }
 
   /* ---- counting ---- */
+  // Sent, but no answer came: the server may have it already. It can only be sent again
+  // as it was. Anything added now would be lost, so further items go in a new count.
+  function locked() {
+    if (!draft || !draft.sent) return false;
+    msg("scanMsg", "This count was sent but no answer came back. Tap Finish count to send it again, then start a new count for other items.", "err");
+    return true;
+  }
   function total() { return draft.lines.reduce(function (n, l) { return n + l.qty; }, 0); }
   function start(order) {
     if (draft && !confirm("You have an unfinished count for " + draft.title + ". Discard it and start a new one?")) return;
@@ -211,7 +218,7 @@
     keep(); openCount();
   }
   function keep() { if (!save(key("draft"), draft)) msg("scanMsg", "This device is out of storage. Send this count before closing the app.", "err"); }
-  function openCount() { $("countTitle").textContent = draft.title; msg("scanMsg", ""); render(); show("count"); }
+  function openCount() { $("countTitle").textContent = draft.title; msg("scanMsg", ""); locked(); render(); show("count"); }
   function render() {
     $("lines").innerHTML = draft.lines.map(function (l, i) { return { l: l, i: i }; })
       .sort(function (a, b) { return (b.i === draft.last) - (a.i === draft.last); })      // latest scan on top
@@ -227,12 +234,14 @@
     $("finish").textContent = "Finish count (" + total() + ")";
   }
   function addProduct(p, n) {
+    if (locked()) return;
     var i = draft.lines.findIndex(function (l) { return l.pid === p.id; });
     if (i < 0) i = draft.lines.push({ pid: p.id, name: p.name, sku: p.sku, qty: 0 }) - 1;
     draft.lines[i].qty = Math.min(100000, draft.lines[i].qty + n); draft.last = i; keep(); render();
   }
   function scanned(code) {
     code = String(code || "").trim(); if (!code || !draft) return "";
+    if (locked()) { if (navigator.vibrate) navigator.vibrate([80, 60, 80]); return "Not counted: send this count first"; }
     var low = code.toLowerCase();
     var p = products.find(function (x) { return x.sku === code; }) || products.find(function (x) { return (x.sku || "").toLowerCase() === low; });
     var text;
@@ -301,7 +310,7 @@
   /* ---- number pad ---- */
   var padLine = -1, padText = "";
   $("pad").innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "⌫"].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join("");
-  function openPad(i) { padLine = i; padText = ""; $("padName").textContent = draft.lines[i].name || draft.lines[i].code; $("padVal").textContent = draft.lines[i].qty; $("padOver").classList.remove("hidden"); }
+  function openPad(i) { if (locked()) return; padLine = i; padText = ""; $("padName").textContent = draft.lines[i].name || draft.lines[i].code; $("padVal").textContent = draft.lines[i].qty; $("padOver").classList.remove("hidden"); }
   $("pad").addEventListener("click", function (e) {
     var k = e.target.getAttribute("data-k"); if (!k) return;
     padText = k === "Clear" ? "" : k === "⌫" ? padText.slice(0, -1) : (padText + k).slice(0, 5);
@@ -325,20 +334,25 @@
   function askSend() {
     var zero = draft.lines.filter(function (l) { return l.qty === 0; });
     $("sendSum").textContent = total() + " items." + (zero.length ? " Not received: " + zero.map(function (l) { return l.name || l.code; }).join(", ") + "." : "");
-    $("note").value = draft.note || ""; msg("sendMsg", ""); $("sendOver").classList.remove("hidden");
+    $("note").value = draft.note || ""; $("note").disabled = !!draft.sent; msg("sendMsg", ""); $("sendOver").classList.remove("hidden");
   }
   async function send() {
-    if (sending) return; sending = true; $("send").disabled = true; msg("sendMsg", "");
+    if (sending) return;
+    if (navigator.onLine === false) return msg("sendMsg", "No connection. Your count is saved on this device. Try again when you're online.", "err");
+    sending = true; $("send").disabled = true; msg("sendMsg", "");
     draft.note = $("note").value; keep();
-    var lines = draft.lines.filter(function (l) { return l.qty > 0 || (l.pid && draft.po); })
+    var lines = draft.sent || draft.lines.filter(function (l) { return l.qty > 0 || (l.pid && draft.po); })
       .map(function (l) { return l.pid ? { product_id: l.pid, quantity: l.qty } : { code: l.code, quantity: l.qty }; });
+    if (lines.length) { draft.sent = lines; keep(); }
     var r = !lines.length ? { error: { message: "Nothing was counted", code: "x" } }
       : await quick(sb.rpc("receive_stock", { p_store: store.id, p_lines: lines, p_client_key: draft.key, p_po_id: draft.po, p_note: draft.note }))
           .then(null, function (e) { return { error: { message: String(e) } }; });
     sending = false; $("send").disabled = false;
     if (r.error) {
+      // a refusal means nothing was added, so the count can be changed again
+      if (r.error.code) { delete draft.sent; $("note").disabled = false; keep(); return msg("sendMsg", r.error.message, "err"); }
       // the key stays the same, so sending again can never add the stock twice
-      return msg("sendMsg", r.error.code ? r.error.message : "No connection. Your count is saved on this device. Try again when you're online.", "err");
+      render(); return msg("sendMsg", "No answer from the server. Your count is saved on this device. Send it again when you're online.", "err");
     }
     draft = null; try { localStorage.removeItem(key("draft")); } catch (e) {}
     $("sendOver").classList.add("hidden");
@@ -349,16 +363,16 @@
   document.addEventListener("click", function (e) {
     var t = e.target.closest("button"); if (!t) return;
     if (t.hasAttribute("data-out")) return signOut();
-    if (t.hasAttribute("data-close")) return t.closest(".over").classList.add("hidden");
+    if (t.hasAttribute("data-close")) { t.closest(".over").classList.add("hidden"); focusScan(); locked(); return; }
     if (t.dataset.store) return open(stores[t.dataset.store]);
     if (t.dataset.order) return start(orders[t.dataset.order]);
     if (t.dataset.n) return openPad(+t.dataset.n);
-    if (t.dataset.d) { var l = draft.lines[t.dataset.i]; l.qty = Math.max(0, Math.min(100000, l.qty + Number(t.dataset.d)));
+    if (t.dataset.d) { if (locked()) return; var l = draft.lines[t.dataset.i]; l.qty = Math.max(0, Math.min(100000, l.qty + Number(t.dataset.d)));
       // a mistaken scan can be taken off the list; ordered products stay, as zero
       var ordered = draft.po && (orders.find(function (o) { return o.id === draft.po; }) || { items: [] }).items.some(function (i) { return i.product_id === l.pid; });
       if (!l.qty && !ordered) { draft.lines.splice(t.dataset.i, 1); draft.last = null; }
       keep(); return render(); }
-    if (t.dataset.pid) { addProduct(products.find(function (p) { return p.id === t.dataset.pid; }), 0); $("findOver").classList.add("hidden"); return openPad(draft.last); }
+    if (t.dataset.pid) { if (locked()) return $("findOver").classList.add("hidden"); addProduct(products.find(function (p) { return p.id === t.dataset.pid; }), 0); $("findOver").classList.add("hidden"); return openPad(draft.last); }
   });
   $("go").addEventListener("click", async function () {
     var email = $("email").value.trim(), pw = $("pw").value;
