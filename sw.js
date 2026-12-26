@@ -3,7 +3,7 @@
    Live data always goes to the network — Supabase traffic is never cached. */
 
 // Bump this with every release so every device drops the old copy.
-var CACHE = "inventory-shell-v5";
+var CACHE = "inventory-shell-v7";
 
 var CORE = [
   "./",
@@ -11,6 +11,8 @@ var CORE = [
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
+  "./restock/index.html",
+  "./restock/manifest.json",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"
 ];
 
@@ -53,15 +55,17 @@ self.addEventListener("fetch", function (e) {
   // page loads: fresh when online (and that fresh copy becomes the offline copy),
   // last good copy when offline. Without the refresh, an offline start would open
   // whatever version was cached on install day.
+  // The selling app and the restocking app each keep their own offline copy.
   if (req.mode === "navigate") {
+    var page = url.pathname.indexOf("/restock/") >= 0 ? "./restock/index.html" : "./index.html";
     e.respondWith(
       fetch(req).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put("./index.html", copy); });
+          caches.open(CACHE).then(function (c) { c.put(page, copy); });
         }
         return res;
-      }).catch(function () { return caches.match("./index.html"); })
+      }).catch(function () { return caches.match(page); })
     );
     return;
   }

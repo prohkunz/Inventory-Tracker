@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 <title>Inventory &amp; POS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -228,7 +228,7 @@
   .cart-items::-webkit-scrollbar { width:6px; }
   .cart-items::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
   .cart-line { display:grid; gap:8px; align-items:center; padding:9px 0;
-    grid-template-columns:1fr auto auto auto; border-bottom:1px solid var(--line); font-size:13px; }
+    grid-template-columns:1fr auto auto auto auto; border-bottom:1px solid var(--line); font-size:13px; }
   .cart-line:last-child { border-bottom:none; }
   .cart-line .cn { font-weight:600; }
   .cart-line .cp { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); margin-top:2px; }
@@ -331,6 +331,8 @@
     color:var(--accent); display:grid; place-items:center; font-size:14px; flex-shrink:0; }
   .sales-row .sd { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); }
   .sales-row .sn { font-weight:600; }
+  .review-note { font-size:12px; color:var(--warn); margin:3px 0; }
+  .review-note .toolbtn { font-size:11px; padding:3px 8px; margin-left:6px; }
   .sales-row .sm { font-family:'Spline Sans Mono',monospace; font-size:11px; color:var(--muted); }
   .sales-row .st { font-family:'Spline Sans Mono',monospace; font-weight:700;
     color:var(--accent); font-size:14px; text-align:right; }
@@ -478,6 +480,125 @@
   .rtab { background:var(--panel2); border:1px solid var(--line); border-radius:8px;
     padding:6px 14px; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
   .rtab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+.po-sub { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; padding:12px 20px 6px; }
+.receipt-row { padding:11px 20px; border-bottom:1px solid var(--line); font-size:13px; }
+.receipt-row.flagged { background:var(--warnDim); }
+.receipt-row .pn { font-weight:600; }
+.receipt-row .pm { font-size:12px; color:var(--muted); margin-top:2px; }
+.receipt-row ul { margin:6px 0 6px 18px; }
+.receipt-row .toolbtn { margin-top:6px; }
+
+/* ---- touch screens: every control at least 44px, nothing hidden behind hover ----
+   Only sizes live here, so the design can change without touching the logic. */
+body.touch { --tap:44px; }
+body.touch button, body.touch select, body.touch .modal .x, body.touch .search .clr { min-height:var(--tap); min-width:var(--tap); touch-action:manipulation; }
+body.touch input:not([type=checkbox]) { min-height:var(--tap); font-size:16px !important; }
+body.touch input[type=checkbox] { width:26px !important; height:26px; }
+body.touch .modal .x, body.touch .search .clr { display:grid; place-items:center; }
+body.touch .product-tile { min-height:104px; }
+body.touch .product-tile .pt-name { font-size:15px; }
+body.touch .product-tile .pt-price { font-size:16px; }
+body.touch .product-tile .pt-stock { font-size:12px; }
+body.touch .cart-line { grid-template-columns:auto 1fr auto auto; }
+body.touch .cart-line > div:first-child { grid-column:1 / 4; }
+body.touch .cart-line .ct { grid-column:4; grid-row:1; }
+body.touch .cart-line .qty { grid-column:1; grid-row:2; gap:10px; }
+body.touch .cart-line [data-cact="disc"] { grid-column:3; grid-row:2; }
+body.touch .cart-line [data-cact="rm"] { grid-column:4; grid-row:2; justify-self:end; }
+body.touch .cart-line .cx, body.touch .qbtn { font-size:18px; }
+body.touch .pay-btn { font-size:15px; }
+body.touch .complete-btn { min-height:58px; font-size:17px; }
+@media (hover:none) { .product-tile:hover:not(:disabled) { filter:none; border-color:var(--line); } }
+
+/* ---- selling screen: fits the window, so the total and Pay are always in view ---- */
+.menu-wrap { position:relative; }
+.more-menu { display:contents; }
+#menuBtn, #posBar { display:none; }
+.pay-now { width:100%; background:var(--accent); color:#1a1714; border:none; border-radius:10px; padding:14px;
+  font-weight:800; font-size:17px; font-family:inherit; cursor:pointer; display:flex; justify-content:space-between; gap:10px; min-height:54px; align-items:center; }
+body.touch .pay-now { min-height:58px; }
+.pay-now:disabled { opacity:.45; cursor:default; }
+.cart-line.latest { background:var(--accentDim); border-radius:8px; box-shadow:0 0 0 4px var(--accentDim); }
+.grid-more { grid-column:1/-1; text-align:center; color:var(--muted); font-size:13px; padding:10px; }
+.pay-due { text-align:center; margin-bottom:14px; }
+.pay-due .val { font-family:'Spline Sans Mono',monospace; font-size:34px; font-weight:700; color:var(--accent); }
+#payBody .field-label { margin-top:0; }
+#payBody .pay-methods { grid-template-columns:repeat(3,1fr); }
+#payBody .pay-btn { min-height:48px; font-size:14px; }
+#payBody .quick { display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:8px; margin-bottom:10px; }
+#payBody .quick button { min-height:52px; font-size:15px; }
+#payBody .quick .exact { background:var(--good); border-color:var(--good); color:#1a1714; }
+#payBody .cash-row .change { font-size:22px; }
+.pay-hint { font-size:12px; color:var(--muted); text-align:center; min-height:18px; margin-top:8px; }
+.pay-saving { text-align:center; padding:40px 0; color:var(--muted); }
+@media screen {
+  body.view-pos .head h1, body.view-pos .logo-sm { display:none; }
+  body.view-pos .store-pill { font-size:13px; }
+  body.view-pos .store-pill strong { font-size:17px; }
+  body.view-pos #menuBtn { display:block; }
+  body.view-pos .more-menu { display:none; }
+  body.view-pos .more-menu.open { display:grid; gap:6px; position:absolute; right:0; top:calc(100% + 6px); z-index:45; width:230px;
+    max-height:70vh; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; box-shadow:0 12px 32px #000a; }
+  body.view-pos .more-menu .toolbtn { text-align:left; }
+  body.view-pos .syncbar { margin:2px 0 0; }
+  body.view-pos .view-tabs { margin:8px 0 0; padding:3px; }
+  body.view-pos .view-tab { padding:7px 16px; }
+  body.view-pos #posView { margin-top:10px; }
+  body.view-pos .product-grid { align-content:start; }
+}
+@media screen and (min-width:881px) {
+  html.fit-pos { height:100vh; height:100dvh; }
+  html.fit-pos body { height:100%; min-height:560px; padding:12px 16px; }
+  body.view-pos #appScreen { height:100%; max-width:1600px; display:flex; flex-direction:column; }
+  body.view-pos #posView { flex:1; min-height:0; }
+  body.view-pos .pos-layout { height:100%; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+  body.view-pos .pos-products, body.view-pos .pos-cart { display:flex; flex-direction:column; min-height:0; position:static; }
+  body.view-pos .product-grid { flex:1; min-height:0; overflow-y:auto; padding:2px; }
+}
+/* the cart panel: only the list of items scrolls */
+#cartContent { display:flex; flex-direction:column; min-height:0; flex:1; }
+#cartContent .cart-items { flex:1; min-height:0; max-height:none; overscroll-behavior:contain; }
+#cartContent > :not(.cart-items) { flex-shrink:0; }
+@media screen and (max-width:880px) {
+  body.view-pos { padding:10px 10px calc(96px + env(safe-area-inset-bottom)); }
+  body.view-pos .useremail, body.view-pos .scanner-dot { display:none; }
+  body.view-pos .head { gap:8px; }
+  body.view-pos #posBar { display:grid; grid-template-columns:1fr 1fr; gap:10px; position:fixed; left:0; right:0; bottom:0; z-index:41;
+    padding:10px 10px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--line); }
+  #posBar button { min-height:56px; }
+  .bar-cart { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:10px; font-weight:700; font-size:14px; font-family:inherit;
+    cursor:pointer; text-align:left; padding:6px 14px; }
+  .bar-cart small { display:block; font-weight:600; font-size:12px; color:var(--muted); }
+  body.view-pos .pos-cart { display:none; }
+  body.view-pos.cart-open .pos-cart { display:flex; flex-direction:column; position:fixed; inset:0 0 calc(77px + env(safe-area-inset-bottom)) 0; z-index:40; border-radius:0; border:none; }
+  body.view-pos.cart-open { overflow:hidden; }
+  body.view-pos #cartContent .pay-now { display:none; }
+  body.view-pos #toast { bottom:calc(92px + env(safe-area-inset-bottom)); width:max-content; }
+  #payOverlay, #receiptOverlay { padding:8px; }
+  #payBody { padding:14px; }
+}
+
+/* ---- Phase F: stores & roles ---- */
+body.role-cashier .mgr-only,
+body.role-cashier [data-act="edit"], body.role-cashier [data-act="remove"],
+body.role-cashier [data-act="inc"],  body.role-cashier [data-act="dec"],
+body.role-cashier [data-act="changecat"], body.role-cashier [data-void-sale] { display: none !important; }
+body:not(.role-owner) .owner-only { display: none !important; }
+.store-pill { font-size: 12px; color: var(--muted); }
+.store-pill strong { color: var(--text); }
+.store-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 6px; text-align: left; }
+.store-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.store-item:hover { border-color: var(--accent); }
+.store-item .role { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.team-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid var(--line); font-size: 13px; flex-wrap: wrap; }
+.team-row .who { min-width: 0; overflow-wrap: anywhere; }
+.team-row .meta { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.team-input { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 11px 13px; color: var(--text); font-size: 14px; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -528,42 +649,70 @@
   </div>
 </div>
 
+<!-- ============ STORE PICKER / CREATE ============ -->
+<div class="wrap center-screen hidden" id="storeScreen">
+  <div class="auth-card">
+    <div class="logo">🏪</div>
+    <h1 id="storeTitle">Your store</h1>
+    <p class="sub" id="storeSub">Pick a store to open.</p>
+    <div class="store-list" id="storeList"></div>
+    <div id="storeCreateBox">
+      <div class="field-label">New store name</div>
+      <input id="newStoreName" placeholder="e.g. Aling Nena Sari-Sari" maxlength="80" />
+      <div class="auth-msg" id="storeMsg"></div>
+      <button class="primary" id="createStoreBtn">Create store</button>
+    </div>
+    <div class="setup-list" style="margin-top:16px">
+      Joining someone else's store? Ask the owner to invite <strong id="storeEmail"></strong> from
+      <em>👥 Team</em>, confirm your email, then tap <a id="storeRecheck" style="cursor:pointer;text-decoration:underline">check for invites</a>.
+    </div>
+    <div class="setup-list" style="margin-top:10px;text-align:center">
+      <a id="storeSignOut" style="color:var(--muted);cursor:pointer;text-decoration:underline">Sign out</a>
+    </div>
+  </div>
+</div>
+
 <!-- ============ MAIN APP ============ -->
 <div class="wrap hidden" id="appScreen">
   <div class="head">
     <div class="logo-sm">📦</div>
     <div class="grow">
       <h1>Inventory &amp; POS</h1>
-      <p>Sell, track stock, see profit — synced across devices</p>
+      <p class="store-pill"><strong id="storeName">—</strong> · <span id="storeRole"></span>
+        <a id="switchStoreLink" style="cursor:pointer;text-decoration:underline;margin-left:6px">switch</a></p>
     </div>
-    <div class="toolbtns">
+    <div class="toolbtns menu-wrap">
       <span class="useremail" id="userEmail"></span>
       <span class="scanner-dot" id="scannerDot" title="Barcode scanner — last scan or idle">
         <span class="sd"></span><span id="scannerLabel">Scanner ready</span>
       </span>
-      <button class="toolbtn hidden" id="installBtn">⬇ Install</button>
-      <button class="toolbtn" id="suppliersBtn">🏭 Suppliers</button>
-      <button class="toolbtn" id="restockBtn">📋 Restock</button>
       <button class="toolbtn" id="heldBtn" style="position:relative">⏸ Held
         <span id="heldCount" class="hidden" style="position:absolute;top:-6px;right:-6px;background:var(--warn);color:#1a1714;font-size:10px;font-weight:800;border-radius:10px;padding:1px 6px;min-width:18px;text-align:center">0</span>
       </button>
-      <button class="toolbtn" id="settingsBtn">⚙ Settings</button>
-      <button class="toolbtn" id="salesBtn">🧾 Sales</button>
       <button class="toolbtn" id="cashBtn">💵 Cash</button>
-      <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
-      <button class="toolbtn" id="reportsBtn">📈 Reports</button>
-      <button class="toolbtn" id="dashboardBtn">📊 Dashboard</button>
-      <button class="toolbtn" id="historyBtn">🕓 History</button>
-      <button class="toolbtn" id="exportBtn">⬇ Export</button>
-      <button class="toolbtn" id="importBtn">⬆ Import</button>
-      <button class="toolbtn" id="signOutBtn">Sign out</button>
+      <button class="toolbtn" id="menuBtn" aria-haspopup="true" aria-expanded="false">☰ Menu</button>
+      <div class="more-menu" id="moreMenu">
+        <button class="toolbtn" id="salesBtn">🧾 Sales</button>
+        <button class="toolbtn" id="zreportBtn">🔒 Z-Report</button>
+        <button class="toolbtn mgr-only" id="teamBtn">👥 Team</button>
+        <button class="toolbtn mgr-only" id="suppliersBtn">🏭 Suppliers</button>
+        <button class="toolbtn mgr-only" id="restockBtn">📋 Restock</button>
+        <button class="toolbtn mgr-only" id="reportsBtn">📈 Reports</button>
+        <button class="toolbtn mgr-only" id="dashboardBtn">📊 Dashboard</button>
+        <button class="toolbtn mgr-only" id="historyBtn">🕓 History</button>
+        <button class="toolbtn mgr-only" id="exportBtn">⬇ Export</button>
+        <button class="toolbtn mgr-only" id="importBtn">⬆ Import</button>
+        <button class="toolbtn" id="settingsBtn">⚙ Settings</button>
+        <button class="toolbtn hidden" id="installBtn">⬇ Install</button>
+        <button class="toolbtn" id="signOutBtn">Sign out</button>
+      </div>
       <input type="file" id="importFile" accept=".csv" class="hidden" />
     </div>
   </div>
 
   <div class="syncbar"><span class="dot" id="syncDot"></span><span id="syncText">Synced</span></div>
 
-  <div class="view-tabs">
+  <div class="view-tabs mgr-only">
     <button class="view-tab" data-view="pos">🛒 Point of Sale</button>
     <button class="view-tab" data-view="inventory">📦 Inventory</button>
   </div>
@@ -591,13 +740,18 @@
         <div id="cartContent"></div>
       </div>
     </div>
+    <!-- phones: always on screen; the left half opens the cart -->
+    <div id="posBar">
+      <button class="bar-cart" id="barCart" aria-expanded="false"></button>
+      <button class="pay-now" id="barPay"></button>
+    </div>
   </div>
 
   <!-- =========== INVENTORY VIEW =========== -->
   <div id="inventoryView" class="hidden">
     <div class="stats" id="stats"></div>
 
-    <div class="card">
+    <div class="card mgr-only">
       <h2>ADD A PRODUCT</h2>
       <div class="formgrid">
         <input id="f_name" class="span2" placeholder="Product name *" />
@@ -682,6 +836,14 @@
   </div>
 </div>
 
+<!-- Payment -->
+<div class="overlay hidden" id="payOverlay">
+  <div class="modal" role="dialog" aria-label="Payment">
+    <div class="mhead"><span class="mtitle">Payment</span><span class="x" id="payClose">✕</span></div>
+    <div class="mbody padded" id="payBody"></div>
+  </div>
+</div>
+
 <!-- Receipt modal -->
 <div class="overlay hidden" id="receiptOverlay">
   <div class="modal">
@@ -695,6 +857,13 @@
 </div>
 
 <!-- Settings modal -->
+<div class="overlay hidden" id="teamOverlay">
+  <div class="modal">
+    <div class="mhead"><span style="font-size:18px">👥</span><span class="mtitle">Team</span><span class="x" id="teamClose">✕</span></div>
+    <div class="mbody padded" id="teamBody"></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="settingsOverlay">
   <div class="modal">
     <div class="mhead">
@@ -703,6 +872,10 @@
       <span class="x" id="settingsClose">✕</span>
     </div>
     <div class="mbody padded" id="settingsBody">
+      <div id="storeNameBox">
+        <div class="field-label">Store name (in the app)</div>
+        <input style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 13px;color:var(--text);font-size:14px;font-family:inherit;margin-bottom:6px" id="setStoreName" maxlength="80" />
+      </div>
       <div class="field-label">Shop name (top of receipt)</div>
       <input style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 13px;color:var(--text);font-size:14px;font-family:inherit;margin-bottom:6px" id="setShopName" placeholder="e.g. Vantex Mart" />
 
@@ -731,6 +904,13 @@
           Print drawer-kick line (for printers with cash drawer)
         </label>
       </div>
+
+      <div class="field-label" style="margin-top:14px">Touch screen (this device)</div>
+      <select class="inline-field" id="setTouch">
+        <option value="auto">Automatic</option>
+        <option value="on">On: large buttons</option>
+        <option value="off">Off: compact, for a mouse</option>
+      </select>
 
       <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="toolbtn" id="settingsTestPrint">🖨 Test receipt</button>
@@ -890,9 +1070,19 @@
 
   /* ---------- config (localStorage) ---------- */
   var CFG_KEY = "inv.cfg.v1";
+  /* Built-in cloud: every customer uses this one project. The publishable key is
+     public by design; row-level security on the server is what protects data.
+     A key pair saved on the device (setup screen) still overrides it — that is
+     how a test project is used. */
+  var BUILTIN_CFG = {
+    url: "https://wsgjlxvvigyphdrgotop.supabase.co",
+    key: "sb_publishable_i6Nyik-bNZdyljM1E2t2xQ_LBduKrrz"
+  };
   function loadCfg() {
-    try { return JSON.parse(localStorage.getItem(CFG_KEY) || "null"); }
-    catch (e) { return null; }
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch (e) {}
+    if (c && c.url && c.key) return c;
+    return BUILTIN_CFG.url && BUILTIN_CFG.key ? BUILTIN_CFG : null;
   }
   function saveCfg(cfg) {
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
@@ -904,6 +1094,41 @@
   var HISTORY_CAP = 250;
   var sb = null;
   var user = null;
+  var store = null;      // { id, name, role, settings } — the store this device is working in
+  var myStores = [];     // every store this login belongs to
+  var storesOffline = false;  // couldn't reach the server while loading the store list
+  function isManager() { return !!store && (store.role === "owner" || store.role === "manager"); }
+
+  /* Every store-owned table is scoped here, in one place: reads/updates/deletes
+     are filtered to the open store and inserts are stamped with its id. The
+     server enforces the same rule with row-level security. */
+  var STORE_TABLES = { products:1, history:1, sales:1, sale_items:1, payments:1, held_sales:1,
+    suppliers:1, purchase_orders:1, purchase_order_items:1, cash_drawers:1, cash_shifts:1, cash_movements:1,
+    pos_products:1, stock_receipts:1 };
+  /* Cashiers never receive cost prices: the server refuses them the tables that hold
+     costs, and they read these views instead (no cost columns). */
+  function productTable() { return isManager() ? "products" : "pos_products"; }
+  function saleFields() { return (isManager() ? "*, sale_items(*)" : "*, sale_items:pos_sale_items(*)") + ", payments(*)"; }
+  function stampStore(v) {
+    function one(r) { return Object.assign({ store_id: store.id }, r); }
+    return Array.isArray(v) ? v.map(one) : one(v);
+  }
+  function scopeClient(client) {
+    var rawFrom = client.from.bind(client);
+    client.from = function (table) {
+      var q = rawFrom(table);
+      if (!STORE_TABLES[table]) return q;
+      var sel = q.select, ins = q.insert, ups = q.upsert, upd = q.update, del = q.delete;
+      function need() { if (!store) throw new Error("No store selected"); }
+      q.select = function () { need(); return sel.apply(q, arguments).eq("store_id", store.id); };
+      q.insert = function (v, o) { need(); return ins.call(q, stampStore(v), o); };
+      q.upsert = function (v, o) { need(); return ups.call(q, stampStore(v), o); };
+      q.update = function (v, o) { need(); return upd.call(q, v, o).eq("store_id", store.id); };
+      q.delete = function (o) { need(); return del.call(q, o).eq("store_id", store.id); };
+      return q;
+    };
+    return client;
+  }
   var state = {
     products: [], history: [], collapsed: {}, query: "", posQuery: "",
     editingId: null, dashboardPeriod: "this-month",
@@ -925,7 +1150,7 @@
   };
 
   function show(id) {
-    ["setupScreen", "authScreen", "appScreen"].forEach(function (s) {
+    ["setupScreen", "authScreen", "storeScreen", "appScreen"].forEach(function (s) {
       document.getElementById(s).classList.toggle("hidden", s !== id);
     });
   }
@@ -972,7 +1197,7 @@
       category: r.category || "Uncategorized",
       quantity: r.quantity,
       price: Number(r.price),
-      cost: Number(r.cost_price || 0),
+      cost: r.cost_price == null ? null : Number(r.cost_price),   // null: this login may not see costs
       lowStock: r.low_stock, added: r.created_at
     };
   }
@@ -1005,9 +1230,9 @@
   async function loadAll() {
     setSync("busy");
     var pRes = await fetchAll(function () {
-      return sb.from("products").select("*").order("created_at", { ascending: false }).order("id");
+      return sb.from(productTable()).select("*").order("created_at", { ascending: false }).order("id");
     });
-    var hRes = await sb.from("history").select("*")
+    var hRes = !isManager() ? { data: [] } : await sb.from("history").select("*")
       .order("created_at", { ascending: false }).limit(HISTORY_CAP);
     var heldRes = await sb.from("held_sales").select("*").order("created_at", { ascending: false });
     if (pRes.error || hRes.error) {
@@ -1022,10 +1247,15 @@
   }
 
   async function loadSales() {
-    var res = await sb.from("sales").select("*, sale_items(*), payments(*)")
+    var res = await sb.from("sales").select(saleFields())
       .order("created_at", { ascending: false }).limit(50);
     if (res.error) { toast("Couldn't load sales."); return; }
-    state.sales = res.data || [];
+    var flagged = await sb.from("sales").select(saleFields())
+      .eq("needs_review", true).order("created_at", { ascending: false }).limit(50);
+    var first = flagged.error ? [] : (flagged.data || []);
+    state.sales = first.concat((res.data || []).filter(function (s) {
+      return !first.some(function (f) { return f.id === s.id; });
+    }));
     state.salesLoaded = true;
     state.rangeCache = null; // sales changed: drop the cached date-range data
   }
@@ -1036,7 +1266,7 @@
   async function fetchSalesRange(from, to) {
     var out = [], PAGE = 500, offset = 0;
     while (true) {
-      var res = await sb.from("sales").select("*, sale_items(*), payments(*)")
+      var res = await sb.from("sales").select(saleFields())
         .gte("created_at", from.toISOString()).lte("created_at", to.toISOString())
         .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + PAGE - 1);
@@ -1073,12 +1303,8 @@
     });
   }
 
-  async function logEntry(entry) {
-    entry.user_id = user.id;
-    await sb.from("history").insert(entry);
-  }
-
-  /* ---------- product actions ---------- */
+  /* ---------- product actions ----------
+     The database writes the history line for every add, edit and delete. */
   async function addProduct() {
     var errEl = document.getElementById("formErr");
     errEl.textContent = "";
@@ -1111,8 +1337,6 @@
     btn.disabled = false;
     if (res.error) { setSync("off"); errEl.textContent = "Couldn't save — try again."; return; }
 
-    await logEntry({ type: "add", name: name,
-      detail: qty + " @ " + money(price) + " (cost " + money(cost) + ")" });
     ["f_name","f_sku","f_category","f_quantity","f_price","f_cost","f_lowStock"]
       .forEach(function (id) { document.getElementById(id).value = ""; });
     setSync("ok");
@@ -1126,7 +1350,6 @@
     setSync("busy");
     var res = await sb.from("products").delete().eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't delete — try again."); return; }
-    await logEntry({ type: "remove", name: p.name, detail: "Product deleted" });
     setSync("ok");
     await loadAll();
   }
@@ -1141,13 +1364,11 @@
     p.quantity = next;
     renderTable(); renderStats();
     setSync("busy");
-    var res = await sb.from("products").update({ quantity: next }).eq("id", id);
-    if (res.error) { setSync("off"); toast("Couldn't sync change."); await loadAll(); return; }
-    await logEntry({
-      type: "adjust", name: p.name,
-      detail: "Qty " + oldQty + " \u2192 " + next, delta: actualDelta,
-      price_snapshot: p.price, cost_snapshot: p.cost
-    });
+    // sent as a change (+1 / -1), so two devices adjusting at once can't overwrite each other
+    var res = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: actualDelta });
+    if (res.error) { setSync("off"); toast("Couldn't sync change: " + res.error.message); await loadAll(); return; }
+    p.quantity = res.data;
+    renderTable(); renderStats();
     setSync("ok");
   }
 
@@ -1171,28 +1392,19 @@
     }
     var oldQty = p.quantity, oldPrice = p.price, oldCost = p.cost, oldCat = p.category;
     setSync("busy");
-    // send only the fields that changed, so a price edit can't overwrite stock sold meanwhile
+    // send only the fields that changed; stock goes through adjust_stock below
     var patch = {};
-    if (qty !== oldQty) patch.quantity = qty;
     if (price !== oldPrice) patch.price = price;
     if (cost !== oldCost) patch.cost_price = cost;
     if (category !== oldCat) patch.category = category;
-    if (!Object.keys(patch).length) { state.editingId = null; setSync("ok"); renderTable(); return; }
-    var res = await sb.from("products").update(patch).eq("id", id);
+    var res = Object.keys(patch).length
+      ? await sb.from("products").update(patch).eq("id", id)
+      : { error: null };
     if (res.error) { setSync("off"); toast("Couldn't save changes."); return; }
-    if (qty !== oldQty)
-      await logEntry({ type: "adjust", name: p.name,
-        detail: "Qty " + oldQty + " \u2192 " + qty, delta: qty - oldQty,
-        price_snapshot: price, cost_snapshot: cost });
-    if (price !== oldPrice)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Price " + money(oldPrice) + " \u2192 " + money(price) });
-    if (cost !== oldCost)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Cost " + money(oldCost) + " \u2192 " + money(cost) });
-    if (category !== oldCat)
-      await logEntry({ type: "edit", name: p.name,
-        detail: "Category " + oldCat + " \u2192 " + category });
+    if (qty !== oldQty) {
+      var adj = await sb.rpc("adjust_stock", { p_product_id: id, p_delta: qty - oldQty });
+      if (adj.error) toast("Price saved, but stock change failed: " + adj.error.message);
+    }
     state.editingId = null;
     setSync("ok");
     await loadAll();
@@ -1205,12 +1417,9 @@
     if (!p) return false;
     newCategory = (newCategory || "").trim() || "Uncategorized";
     if (newCategory === p.category) return false;
-    var oldCat = p.category;
     setSync("busy");
     var res = await sb.from("products").update({ category: newCategory }).eq("id", id);
     if (res.error) { setSync("off"); toast("Couldn't update category."); return false; }
-    await logEntry({ type: "edit", name: p.name,
-      detail: "Category " + oldCat + " \u2192 " + newCategory });
     setSync("ok");
     return true;
   }
@@ -1285,6 +1494,7 @@
     } else {
       line.quantity += 1;
     }
+    markLine(cartLineFor(productId).lineId);
     cartChanged();
     renderPOS();
   }
@@ -1295,6 +1505,7 @@
       quantity: 1, unitPrice: r2(price), unitCost: 0,
       lineDiscount: 0, isCustom: true
     });
+    markLine(state.cart[state.cart.length - 1].lineId);
     cartChanged();
     renderPOS();
   }
@@ -1344,6 +1555,7 @@
     });
     var sub = cartSubtotal();
     if ((state.saleDiscount || 0) > sub) state.saleDiscount = sub;
+    if (payOpen()) { state.payTendered = ""; closePay(); }     // the amount due is different now
     if (state.payments.length) {
       state.payments = [];
       state.payTendered = "";
@@ -1382,8 +1594,9 @@
   async function completeSale() {
     if (state.completing) return;            // ignore double taps while a sale is in flight
     state.completing = true;
+    renderPay();                             // nothing to tap until the sale is saved or refused
     try { await sendSale(); }
-    finally { state.completing = false; }
+    finally { state.completing = false; if (!state.cart.length) closePay(); else renderPay(); }
   }
   async function sendSale() {
     if (state.cart.length === 0) return;
@@ -1398,7 +1611,7 @@
         sku: l.sku || "",
         quantity: l.quantity,
         unit_price: l.unitPrice,
-        unit_cost: l.unitCost || 0,
+        unit_cost: l.unitCost == null ? undefined : l.unitCost,   // left out: the server fills it in
         line_discount: +(l.lineDiscount || 0).toFixed(2),
         line_total: +cartLineTotal(l).toFixed(2),
         is_custom: !!l.isCustom
@@ -1427,7 +1640,7 @@
     // Every sale carries a unique key made here. If the connection drops at any
     // point the same key is re-sent, so the database can never record it twice.
     var entry = {
-      key: newSaleKey(), items: items, payments: payments,
+      key: newSaleKey(), storeId: store.id, items: items, payments: payments,
       discount: +(state.saleDiscount || 0).toFixed(2),
       discountNote: state.saleDiscountNote || "",
       soldAt: new Date().toISOString(),
@@ -1464,7 +1677,7 @@
         state.held = (state.held || []).filter(function (h) { return h.id !== hid; });
         renderHeldBadge();
       } else {
-        await finishHeld(state.heldId);
+        await finishHeld(state.heldId, store.id);
       }
     }
 
@@ -1491,6 +1704,7 @@
       timestamp: new Date()
     };
 
+    document.body.classList.remove("cart-open");
     clearCart();
     state.completing = false;                // cart is empty: ready for the next customer
     if (queued) {
@@ -1515,25 +1729,32 @@
      If deleting fails (connection drop) it is hidden here and retried on the next load. */
   function paidHeldKey() { return "inv.paidheld.v1." + user.id; }
   function paidHeld() {
-    try { var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]"); return Array.isArray(a) ? a : []; }
-    catch (e) { return []; }
+    try {
+      var a = JSON.parse(localStorage.getItem(paidHeldKey()) || "[]");
+      if (!Array.isArray(a)) return [];
+      // the single-store app saved bare ids: they belong to the one store it had
+      return a.map(function (x) { return typeof x === "string" ? { id: x, storeId: store && store.id } : x; });
+    } catch (e) { return []; }
   }
   function setPaidHeld(a) { try { localStorage.setItem(paidHeldKey(), JSON.stringify(a)); } catch (e) {} }
-  function forgetPaidHeld(id) { setPaidHeld(paidHeld().filter(function (x) { return x !== id; })); }
-  async function finishHeld(id) {
-    forgetPaidHeld(id);
-    setPaidHeld(paidHeld().concat([id]));
+  async function finishHeld(id, storeId) {
+    var rest = paidHeld().filter(function (x) { return x.id !== id; });
+    setPaidHeld(rest.concat([{ id: id, storeId: storeId }]));
+    if (!store || store.id !== storeId) return;      // retried when that store is opened
     var res;
     try { res = await sb.from("held_sales").delete().eq("id", id); } catch (e) { res = { error: e }; }
-    if (!res.error) forgetPaidHeld(id);
+    if (!res.error) setPaidHeld(paidHeld().filter(function (x) { return x.id !== id; }));
   }
   function withoutPaid(rows) {
-    var paid = paidHeld();
+    var mine = paidHeld().filter(function (x) { return store && x.storeId === store.id; });
     var waiting = qRead().map(function (e) { return e.heldId; });   // paid offline, not synced yet
-    paid.forEach(function (id) {
-      if (rows.some(function (h) { return h.id === id; })) finishHeld(id); else forgetPaidHeld(id);
+    rows = rows.filter(function (h) { return waiting.indexOf(h.id) < 0; });
+    if (!mine.length) return rows;
+    mine.forEach(function (x) {
+      if (rows.some(function (h) { return h.id === x.id; })) finishHeld(x.id, x.storeId);
+      else setPaidHeld(paidHeld().filter(function (y) { return y.id !== x.id; }));
     });
-    return rows.filter(function (h) { return paid.indexOf(h.id) < 0 && waiting.indexOf(h.id) < 0; });
+    return rows.filter(function (h) { return !mine.some(function (x) { return x.id === h.id; }); });
   }
   async function holdSale() {
     if (state.cart.length === 0 || cartLocked()) return;
@@ -1542,7 +1763,7 @@
     var payload = {
       user_id: user.id,
       label: label,
-      cart: state.cart,
+      cart: state.cart.map(function (l) { var c = Object.assign({}, l); delete c.unitCost; return c; }),   // cashiers can read held sales
       discount: state.saleDiscount || 0,
       discount_note: state.saleDiscountNote || "",
       item_count: state.cart.reduce(function (s, l) { return s + l.quantity; }, 0),
@@ -1594,6 +1815,7 @@
       var p = findProduct(l.productId);
       if (!p) return false;
       if (p.quantity < l.quantity) l.quantity = p.quantity;
+      l.unitCost = p.cost;
       return l.quantity > 0;
     });
     // assign fresh lineIds if missing (older holds)
@@ -1606,6 +1828,7 @@
     state.payReference = "";
     state.heldId = h.id;
     document.getElementById("heldOverlay").classList.add("hidden");
+    state.lastLine = null;
     renderPOS();
   }
   async function deleteHeld(heldId) {
@@ -1710,6 +1933,13 @@
     if (field !== "" || row.length) { row.push(field); rows.push(row); }
     return rows;
   }
+  // "₱1,250.00" is a price of 1250. null: not a number, so the row must not go in as 0
+  function csvNumber(v) {
+    var s = String(v == null ? "" : v).replace(/₱|php/gi, "").replace(/\s/g, "");
+    if (s === "") return 0;
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
+    return /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : null;
+  }
   function importCSV(file) {
     var reader = new FileReader();
     reader.onload = async function () {
@@ -1725,7 +1955,7 @@
       if (iName < 0 || iQty < 0 || iPrice < 0) {
         alert("CSV must include at least Name, Quantity, and Unit Price columns."); return;
       }
-      var batch = [], seen = {}, skipped = [];
+      var batch = [], seen = {}, skipped = [], unread = [];
       state.products.forEach(function (p) { if (p.sku) seen[p.sku.toLowerCase()] = true; });
       for (var r = 1; r < rows.length; r++) {
         var row = rows[r];
@@ -1734,26 +1964,30 @@
         var skuV = iSku >= 0 ? csvUnguard((row[iSku] || "").trim()) : "";
         // a barcode can belong to one product only, otherwise a scan picks the wrong one
         if (skuV && seen[skuV.toLowerCase()]) { skipped.push(name); continue; }
+        var qtyV = csvNumber(String(row[iQty] || "").replace(/^\s*-[\d.,]+\s*$/, "0")), priceV = csvNumber(row[iPrice]),
+            costV = iCost >= 0 ? csvNumber(row[iCost]) : 0,
+            lowV = iLow >= 0 && (row[iLow] || "").trim() !== "" ? csvNumber(row[iLow]) : 5;
+        if (qtyV === null || priceV === null || costV === null || lowV === null) { unread.push(name); continue; }
         if (skuV) seen[skuV.toLowerCase()] = true;
         batch.push({
           user_id: user.id, name: csvUnguard(name),
           sku: skuV,
           category: iCat >= 0 && (row[iCat] || "").trim() ? row[iCat].trim() : "Uncategorized",
-          quantity: Math.max(0, Math.round(Number(row[iQty]) || 0)),
-          price: Math.max(0, Number(row[iPrice]) || 0),
-          cost_price: iCost >= 0 ? Math.max(0, Number(row[iCost]) || 0) : 0,
-          low_stock: iLow >= 0 && row[iLow] !== "" ? Math.max(0, Math.round(Number(row[iLow]) || 0)) : 5
+          quantity: Math.round(qtyV),
+          price: priceV,
+          cost_price: costV,
+          low_stock: Math.round(lowV)
         });
       }
-      var skipMsg = skipped.length
-        ? skipped.length + " skipped because the barcode/SKU already exists: " +
-          skipped.slice(0, 5).join(", ") + (skipped.length > 5 ? "\u2026" : "")
-        : "";
+      var why = function (list, text) {
+        return list.length ? list.length + text + list.slice(0, 5).join(", ") + (list.length > 5 ? "\u2026" : "") : "";
+      };
+      var skipMsg = [why(skipped, " skipped because the barcode/SKU already exists: "),
+        why(unread, " skipped because a quantity, price or cost isn't a number: ")].filter(Boolean).join("\n\n");
       if (!batch.length) { alert(skipMsg ? "Nothing imported. " + skipMsg : "No valid rows found."); return; }
       setSync("busy");
       var res = await sb.from("products").insert(batch);
       if (res.error) { setSync("off"); alert("Import failed."); return; }
-      await logEntry({ type: "add", name: batch.length + " products", detail: "Imported from CSV" });
       setSync("ok");
       await loadAll();
       alert("Imported " + batch.length + " product" + (batch.length === 1 ? "" : "s") + "." + (skipMsg ? "\n\n" + skipMsg : ""));
@@ -1893,6 +2127,7 @@
   }
 
   /* ---------- rendering: POS ---------- */
+  var GRID_STEP = 120;
   function renderProductGrid() {
     var grid = document.getElementById("productGrid");
     if (!grid) return;
@@ -1904,7 +2139,10 @@
           : "No products match your search.") + '</div></div>';
       return;
     }
-    grid.innerHTML = filtered.map(function (p) {
+    // a big catalogue is slow to draw and nobody scrolls through it: show the first part, search or scan for the rest
+    if (state.gridFor !== state.posQuery) { state.gridFor = state.posQuery; state.gridMax = GRID_STEP; grid.scrollTop = 0; }
+    var top = grid.scrollTop, more = filtered.length - state.gridMax;
+    grid.innerHTML = filtered.slice(0, state.gridMax).map(function (p) {
       var inCart = cartQty(p.id);
       var availableInCart = p.quantity - inCart;
       var soldOut = p.quantity <= 0;
@@ -1922,38 +2160,37 @@
           '<span class="pt-price">' + money(p.price) + '</span>' +
           '<span class="pt-stock">' + stockText + '</span>' +
         '</div></button>';
-    }).join("");
+    }).join("") + (more > 0
+      ? '<div class="grid-more">' + more.toLocaleString("en-PH") + ' more products. Search or scan to find them, or <button class="toolbtn" id="gridMore">show more</button></div>' : "");
+    grid.scrollTop = top;
   }
   function renderCart() {
     var c = document.getElementById("cartContent");
     var clearBtn = document.getElementById("cartClearBtn");
     var holdBtn = document.getElementById("cartHoldBtn");
     var title = document.getElementById("cartTitle");
+    var itemCount = state.cart.reduce(function (s, x) { return s + x.quantity; }, 0);
+    var itemText = itemCount + (itemCount === 1 ? " item" : " items");
+    var total = cartTotal(), empty = state.cart.length === 0;
+    renderPosBar(itemText, total, empty);
+    renderPay();
+    clearBtn.classList.toggle("hidden", empty);
+    holdBtn.classList.toggle("hidden", empty);
 
-    if (state.cart.length === 0) {
-      c.innerHTML = '<div class="cart-empty">Tap a product to add it to the cart, or use <strong>Custom item</strong> below for one-offs.</div>' +
+    if (empty) {
+      state.lastLine = null;
+      c.innerHTML = '<div class="cart-empty">Scan or tap a product to add it, or use <strong>Custom item</strong> for one-offs.</div>' +
         '<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center">' +
         '<button class="toolbtn" id="addCustomBtn">+ Custom item</button>' +
         '</div>';
-      var ac = document.getElementById("addCustomBtn");
-      if (ac) ac.addEventListener("click", promptCustomItem);
-      clearBtn.classList.add("hidden");
-      if (holdBtn) holdBtn.classList.add("hidden");
+      document.getElementById("addCustomBtn").addEventListener("click", promptCustomItem);
       title.textContent = state.heldId ? "Cart · resumed" : "Cart";
       return;
     }
 
-    clearBtn.classList.remove("hidden");
-    if (holdBtn) holdBtn.classList.remove("hidden");
-    var itemCount = state.cart.reduce(function (s, x) { return s + x.quantity; }, 0);
-    title.textContent = (state.heldId ? "Resumed sale · " : "Cart · ") +
-      itemCount + (itemCount === 1 ? " item" : " items");
-
-    var subtotal = cartSubtotal();
-    var total = cartTotal();
-    var paid = paymentsTotal();
-    var remaining = r2(Math.max(0, total - paid));
+    title.textContent = (state.heldId ? "Resumed sale · " : "Cart · ") + itemText;
     var saleDiscount = Number(state.saleDiscount) || 0;
+    var list = c.querySelector(".cart-items"), scrolled = list ? list.scrollTop : 0;
 
     // ---- cart lines ----
     var html = '<div class="cart-items">' + state.cart.map(function (line) {
@@ -1965,7 +2202,7 @@
       var customBadge = line.isCustom
         ? '<span class="badge" style="background:var(--accentDim);color:var(--accent);margin-left:6px">Custom</span>'
         : '';
-      return '<div class="cart-line" data-lid="' + line.lineId + '">' +
+      return '<div class="cart-line' + (line.lineId === state.lastLine ? " latest" : "") + '" data-lid="' + line.lineId + '">' +
         '<div><div class="cn">' + esc(line.name) + customBadge + '</div>' +
         '<div class="cp">' + basePart + discPart + '</div></div>' +
         '<div class="qty">' +
@@ -1980,23 +2217,97 @@
     }).join("") + '</div>';
 
     // ---- custom item + sale discount buttons ----
-    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 10px">' +
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">' +
       '<button class="toolbtn" id="addCustomBtn" style="font-size:12px;padding:7px 11px">+ Custom item</button>' +
       '<button class="toolbtn" id="saleDiscountBtn" style="font-size:12px;padding:7px 11px">' +
         (saleDiscount > 0 ? '% Discount: ' + money(saleDiscount) : '% Sale discount') +
       '</button>' +
       '</div>';
 
-    // ---- totals ----
-    html += '<div class="cart-totals">';
-    html += '<div class="ct-row"><span>Subtotal</span><span class="val">' + money(subtotal) + '</span></div>';
+    // ---- total and Pay: never scroll away ----
     if (saleDiscount > 0) {
-      html += '<div class="ct-row" style="color:var(--warn)">' +
+      html += '<div class="cart-totals"><div class="ct-row"><span>Subtotal</span><span class="val">' + money(cartSubtotal()) + '</span></div>' +
+        '<div class="ct-row" style="color:var(--warn);margin:0">' +
         '<span>Discount' + (state.saleDiscountNote ? ' (' + esc(state.saleDiscountNote) + ')' : '') + '</span>' +
-        '<span class="val">– ' + money(saleDiscount) + '</span></div>';
+        '<span class="val">– ' + money(saleDiscount) + '</span></div></div>';
     }
-    html += '<div class="ct-row big"><span>Total</span><span class="val">' + money(total) + '</span></div>';
-    html += '</div>';
+    html += '<button class="pay-now" id="payBtn"><span>Pay</span><span class="mono">' + money(total) + '</span></button>';
+
+    c.innerHTML = html;
+    document.getElementById("addCustomBtn").addEventListener("click", promptCustomItem);
+    document.getElementById("saleDiscountBtn").addEventListener("click", promptSaleDiscount);
+    document.getElementById("payBtn").addEventListener("click", openPay);
+    // keep the cashier's place, but always bring the item just added into view
+    list = c.querySelector(".cart-items");
+    list.scrollTop = scrolled;
+    var line = state.showLine && list.querySelector(".cart-line.latest");
+    if (line) {
+      var a = line.getBoundingClientRect(), b = list.getBoundingClientRect();
+      if (a.top < b.top) list.scrollTop -= b.top - a.top + 6;
+      else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom + 6;
+    }
+    state.showLine = false;
+  }
+  function markLine(lineId) { state.lastLine = lineId; state.showLine = true; }
+
+  /* ---------- phone bar ---------- */
+  function renderPosBar(itemText, total, empty) {
+    var open = document.body.classList.contains("cart-open");
+    var cartBtn = document.getElementById("barCart"), pay = document.getElementById("barPay");
+    cartBtn.innerHTML = esc(itemText) + '<small>' + (open ? "Back to products" : "View cart") + '</small>';
+    cartBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    pay.innerHTML = '<span>Pay</span><span class="mono">' + money(total) + '</span>';
+    pay.disabled = empty;
+  }
+  function toggleCart(open) {
+    document.body.classList.toggle("cart-open", open);
+    state.showLine = open;                   // land on the latest item
+    renderCart();
+  }
+
+  /* ---------- payment ----------
+     Pay, then Exact, finishes a cash sale. Any other amount shows the change first. */
+  function payOpen() { return !document.getElementById("payOverlay").classList.contains("hidden"); }
+  function openPay() {
+    if (!state.cart.length || cartLocked()) return;
+    document.getElementById("payOverlay").classList.remove("hidden");
+    renderPay();
+    document.getElementById("payBody").scrollTop = 0;
+    // a touch screen would cover the buttons with its keyboard
+    var ct = document.getElementById("cashTendered");
+    if (ct && !document.body.classList.contains("touch")) ct.focus();
+  }
+  function closePay() { if (!state.completing) document.getElementById("payOverlay").classList.add("hidden"); }
+  // true when what has been taken, plus what is typed now, covers the total
+  function payReady() {
+    if (!state.cart.length) return false;
+    var remaining = r2(amountRemaining());
+    if (remaining <= 0) return true;
+    if (state.payTendered === "") return state.activePayMethod !== "cash";    // GCash, card...: blank means the full amount
+    return Number(state.payTendered) + 0.005 >= remaining;
+  }
+  // the amount typed (or the whole balance when blank) becomes a payment
+  function takePayment() {
+    var remaining = r2(amountRemaining());
+    var amt = state.payTendered === "" ? remaining : Number(state.payTendered);
+    if (isNaN(amt) || amt <= 0) { toast("Enter a payment amount"); return false; }
+    var cash = state.activePayMethod === "cash";
+    // cash handed over may be more than the balance: the rest is change
+    addPayment(state.activePayMethod, Math.min(amt, remaining), cash ? amt : null, cash ? "" : state.payReference.trim());
+    return true;
+  }
+  function finishSale() {
+    if (state.completing || !payReady()) return;
+    if (r2(amountRemaining()) > 0 && !takePayment()) return;
+    completeSale();
+  }
+  function renderPay() {
+    if (!payOpen()) return;
+    var b = document.getElementById("payBody");
+    if (state.completing) { b.innerHTML = '<div class="pay-saving">Finishing the sale…</div>'; return; }
+    if (!state.cart.length) { document.getElementById("payOverlay").classList.add("hidden"); return; }
+    var total = cartTotal(), paid = paymentsTotal(), remaining = r2(Math.max(0, total - paid));
+    var html = '<div class="pay-due"><div class="field-label">' + (paid > 0 ? "Still to pay" : "To pay") + '</div><div class="val">' + money(remaining) + '</div></div>';
 
     // ---- existing payment chips ----
     if (state.payments.length > 0) {
@@ -2026,44 +2337,27 @@
         { id: "maya",  label: "Maya" },    { id: "card",  label: "Card" },
         { id: "bank",  label: "Bank Xfer" },{ id: "other", label: "Other" }
       ];
-      html += '<div class="field-label">Add payment</div>';
       html += '<div class="pay-methods">' + methods.map(function (m) {
         return '<button class="pay-btn' + (state.activePayMethod === m.id ? " active" : "") +
           '" data-pay="' + m.id + '">' + m.label + '</button>';
       }).join("") + '</div>';
 
       if (state.activePayMethod === "cash") {
+        // Exact, then the notes that cover the balance
+        html += '<div class="quick"><button class="toolbtn exact" data-exact>Exact</button>' +
+          [20, 50, 100, 200, 500, 1000].filter(function (v) { return v > remaining; }).slice(0, 4).map(function (v) {
+            return '<button class="toolbtn" data-quick="' + v + '">₱' + v + '</button>';
+          }).join("") + '</div>';
         var tendered = state.payTendered === "" ? null : Number(state.payTendered);
         var change = (tendered != null && !isNaN(tendered)) ? tendered - remaining : null;
         html += '<div class="cash-row">' +
-          '<div><div class="lbl">Tendered</div>' +
+          '<div><div class="lbl">Cash received</div>' +
           '<input id="cashTendered" type="text" inputmode="decimal" autocomplete="off" ' +
-            'placeholder="0.00" value="' + (state.payTendered === "" ? "" : state.payTendered) + '" /></div>' +
+            'placeholder="0.00" value="' + esc(state.payTendered) + '" /></div>' +
           '<div><div class="lbl">Change</div>' +
           '<div class="val change ' + (change == null ? "" : (change >= 0 ? "pos" : "neg")) + '">' +
             (change == null ? "—" : money(Math.max(0, change))) + '</div></div>' +
           '</div>';
-        // quick-tender buttons
-        html += '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px">';
-        var quickAmounts = [
-          { label: "Exact", value: remaining },
-          { label: "₱20",   value: 20 },
-          { label: "₱50",   value: 50 },
-          { label: "₱100",  value: 100 },
-          { label: "₱200",  value: 200 },
-          { label: "₱500",  value: 500 },
-          { label: "₱1000", value: 1000 }
-        ];
-        // pick the ones >= remaining (plus Exact), keep it tight
-        var picks = [quickAmounts[0]];
-        for (var qi = 1; qi < quickAmounts.length; qi++) {
-          if (quickAmounts[qi].value >= remaining) picks.push(quickAmounts[qi]);
-          if (picks.length >= 5) break;
-        }
-        picks.forEach(function (q) {
-          html += '<button class="toolbtn" data-quick="' + q.value + '" style="padding:8px 4px;font-size:12px">' + q.label + '</button>';
-        });
-        html += '</div>';
       } else {
         // for non-cash, just amount + optional reference
         html += '<div class="cash-row">' +
@@ -2074,60 +2368,22 @@
           '<input id="payRef" type="text" autocomplete="off" placeholder="ref/txn no." value="' + esc(state.payReference || "") + '" /></div>' +
           '</div>';
       }
-
-      html += '<button class="toolbtn" id="addPaymentBtn" style="width:100%;margin-bottom:10px;background:var(--panel2)">+ Add this payment</button>';
     }
 
-    // ---- complete button ----
-    var canComplete = state.cart.length > 0 && paid + 0.005 >= total;
-    html += '<button class="complete-btn" id="completeSaleBtn"' + (canComplete ? "" : " disabled") +
+    html += '<button class="complete-btn" id="completeSaleBtn"' + (payReady() ? "" : " disabled") +
       '>Complete Sale · ' + money(total) + '</button>';
-
-    c.innerHTML = html;
-    wireCartInputs(remaining);
+    if (remaining > 0) {
+      html += '<button class="toolbtn" id="addPaymentBtn" style="width:100%;margin-top:10px;background:var(--panel2)">+ Take part of it this way, the rest another way</button>';
+    }
+    // the screen also redraws when another till sells: don't interrupt someone typing
+    var el = document.activeElement, id = el && b.contains(el) ? el.id : "", at = id && el.selectionStart;
+    b.innerHTML = html;
+    wirePay(remaining);
+    var again = id && document.getElementById(id);
+    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(at, at); } catch (e) {} }
   }
 
-  function wireCartInputs(remaining) {
-    var customBtn = document.getElementById("addCustomBtn");
-    if (customBtn) customBtn.addEventListener("click", promptCustomItem);
-
-    var sdBtn = document.getElementById("saleDiscountBtn");
-    if (sdBtn) sdBtn.addEventListener("click", promptSaleDiscount);
-
-    var addBtn = document.getElementById("addPaymentBtn");
-    if (addBtn) {
-      addBtn.addEventListener("click", function () {
-        var ct = document.getElementById("cashTendered");
-        var refEl = document.getElementById("payRef");
-        var rawAmount = ct ? ct.value : "";
-        if (rawAmount === "") {
-          // blank amount = pay the remaining balance (cash, GCash, Maya, card...)
-          rawAmount = remaining.toFixed(2);
-        }
-        var amt = Number(rawAmount);
-        if (isNaN(amt) || amt <= 0) { toast("Enter a payment amount"); return; }
-
-        if (state.activePayMethod === "cash") {
-          // tendered may exceed remaining (change); amount applied = remaining
-          var applied = Math.min(amt, remaining);
-          var tendered = amt;
-          addPayment("cash", applied, tendered, "");
-        } else {
-          var applied2 = Math.min(amt, remaining);
-          addPayment(state.activePayMethod, applied2, null, refEl ? refEl.value.trim() : "");
-        }
-      });
-    }
-
-    // quick-tender buttons
-    document.querySelectorAll("[data-quick]").forEach(function (q) {
-      q.addEventListener("click", function () {
-        var v = Number(q.getAttribute("data-quick"));
-        state.payTendered = String(v);
-        renderCart();
-      });
-    });
-
+  function wirePay(remaining) {
     // Live-update change for cash tendered input — patches the change cell
     // in place, doesn't re-render (would lose focus / scramble typing).
     var ct = document.getElementById("cashTendered");
@@ -2145,6 +2401,7 @@
           try { ct.setSelectionRange(pos, pos); } catch (e) {}
         }
         state.payTendered = cleaned;
+        document.getElementById("completeSaleBtn").disabled = !payReady();
         if (state.activePayMethod === "cash") {
           var t = cleaned === "" ? null : Number(cleaned);
           var change = (t != null && !isNaN(t)) ? t - remaining : null;
@@ -2384,12 +2641,20 @@
       return '<div class="sales-row" data-sale-id="' + s.id + '">' +
         '<div class="si">🧾</div>' +
         '<div><div class="sn">' + esc(itemNames || "(no items)") + '</div>' +
+        (s.needs_review ? '<div class="review-note">\u26a0 Check: ' + esc(s.review_reason || "sold offline without enough stock") +
+          (isManager() ? ' <button class="toolbtn" data-reviewed="' + s.id + '">Mark checked</button>' : '') + '</div>' : '') +
         '<div class="sm">' + esc(s.payment) + ' · ' + s.item_count + (s.item_count === 1 ? " item" : " items") +
         '</div></div>' +
         '<div class="sd">' + fmtDate(s.created_at) + '</div>' +
         '<div class="st">' + money(s.total) + '</div>' +
         '</div>';
     }).join("");
+  }
+  async function markReviewed(saleId) {
+    var r = await sb.rpc("mark_sale_reviewed", { p_sale_id: saleId });
+    if (r.error) { toast(r.error.message); return; }
+    state.sales.forEach(function (s) { if (s.id === saleId) s.needs_review = false; });
+    renderSalesList();
   }
   function showReceiptFromSale(saleId) {
     var s = state.sales.find(function (x) { return x.id === saleId; });
@@ -2436,6 +2701,7 @@
   }
 
   function showReceipt(r) {
+    closePay();
     document.getElementById("receiptOverlay").classList.remove("hidden");
     var html = '<div class="receipt-head">' +
       '<div class="check">✅</div>' +
@@ -2490,13 +2756,17 @@
 
   /* ---------- view switching ---------- */
   function setView(v) {
+    if (store && !isManager()) v = "pos";
+    else localStorage.setItem("inv.view", v);
     state.view = v;
-    localStorage.setItem("inv.view", v);
     document.querySelectorAll(".view-tab").forEach(function (t) {
       t.classList.toggle("active", t.getAttribute("data-view") === v);
     });
     document.getElementById("posView").classList.toggle("hidden", v !== "pos");
     document.getElementById("inventoryView").classList.toggle("hidden", v !== "inventory");
+    document.body.classList.toggle("view-pos", v === "pos");
+    document.documentElement.classList.toggle("fit-pos", v === "pos");
+    document.body.classList.remove("cart-open");
     render();
   }
 
@@ -2506,9 +2776,9 @@
   }
 
   /* ---------- realtime ---------- */
+  var realtimeChannel = null, reloadTimer = null;
   // A 5-item sale sends 5 changes: refresh once. Wait while someone is editing a
   // product row or a sale is being sent, so their typing isn't wiped.
-  var reloadTimer = null;
   function productsChanged() {
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(function () {
@@ -2517,12 +2787,14 @@
     }, 500);
   }
   function subscribeRealtime() {
-    sb.channel("inv-" + user.id)
+    if (realtimeChannel) { try { sb.removeChannel(realtimeChannel); } catch (e) {} }
+    realtimeChannel = sb.channel("inv-" + store.id)
       .on("postgres_changes",
-          { event: "*", schema: "public", table: "products", filter: "user_id=eq." + user.id },
+          // cashiers can't listen to products, so they hear only that something changed
+          { event: "*", schema: "public", table: isManager() ? "products" : "store_pulse", filter: "store_id=eq." + store.id },
           productsChanged)
       .on("postgres_changes",
-          { event: "*", schema: "public", table: "held_sales", filter: "user_id=eq." + user.id },
+          { event: "*", schema: "public", table: "held_sales", filter: "store_id=eq." + store.id },
           function () {
             sb.from("held_sales").select("*").order("created_at", { ascending: false })
               .then(function (r) {
@@ -2537,7 +2809,7 @@
   function renderAuthMode() {
     document.getElementById("authTitle").textContent = authMode === "in" ? "Sign in" : "Create account";
     document.getElementById("authSub").textContent = authMode === "in"
-      ? "Welcome back to your inventory." : "Start tracking your stock in the cloud.";
+      ? "Welcome back to your store." : "Create a login. You'll name your store next — or join one you were invited to.";
     document.getElementById("authBtn").textContent = authMode === "in" ? "Sign in" : "Create account";
     document.getElementById("authToggle").innerHTML = authMode === "in"
       ? 'New here? <a id="authSwitch">Create an account</a>'
@@ -2576,10 +2848,186 @@
   async function onSignedIn(session) {
     user = session.user;
     document.getElementById("userEmail").textContent = user.email;
+    await chooseStore();
+  }
+
+  /* ---------- stores ---------- */
+  function lastStoreKey() { return "inv.store.v1." + user.id; }
+  async function loadMyStores() {
+    try { await sb.rpc("accept_invites"); } catch (e) {}           // join stores that invited this email
+    var r = await sb.from("store_members").select("role, stores(id, name, settings, plan)")
+      .eq("user_id", user.id);
+    if (r.error) {
+      // offline: reopen the last store this device used
+      var cached = null;
+      try { cached = JSON.parse(localStorage.getItem(lastStoreKey() + ".cache") || "null"); } catch (e) {}
+      myStores = cached || [];
+      storesOffline = true;
+      return false;
+    }
+    storesOffline = false;
+    myStores = (r.data || []).filter(function (m) { return m.stores; }).map(function (m) {
+      return { id: m.stores.id, name: m.stores.name, role: m.role, settings: m.stores.settings || {}, plan: m.stores.plan };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    try { localStorage.setItem(lastStoreKey() + ".cache", JSON.stringify(myStores)); } catch (e) {}
+    return true;
+  }
+  async function chooseStore(forcePicker) {
+    await loadMyStores();
+    var last = null;
+    try { last = localStorage.getItem(lastStoreKey()); } catch (e) {}
+    var pick = myStores.find(function (s) { return s.id === last; }) || (myStores.length === 1 ? myStores[0] : null);
+    if (pick && !forcePicker) return openStore(pick);
+    renderStoreScreen();
+    show("storeScreen");
+  }
+  function renderStoreScreen() {
+    document.getElementById("storeEmail").textContent = user.email;
+    document.getElementById("storeMsg").textContent = "";
+    var list = document.getElementById("storeList");
+    // never offer "create a store" when we simply couldn't reach the server —
+    // an existing owner would end up with a second, empty store
+    document.getElementById("storeCreateBox").style.display = storesOffline ? "none" : "";
+    if (storesOffline && !myStores.length) {
+      document.getElementById("storeTitle").textContent = "No connection";
+      document.getElementById("storeSub").textContent = "Couldn't load your stores. Check the internet connection, then tap check for invites below to try again.";
+      list.innerHTML = "";
+      return;
+    }
+    if (myStores.length) {
+      document.getElementById("storeTitle").textContent = "Your stores";
+      document.getElementById("storeSub").textContent = "Pick a store to open, or create another.";
+      list.innerHTML = myStores.map(function (s) {
+        return '<button class="store-item" data-store="' + esc(s.id) + '"><span>' + esc(s.name) + '</span>' +
+          '<span class="role">' + esc(s.role) + '</span></button>';
+      }).join("");
+    } else {
+      document.getElementById("storeTitle").textContent = "Set up your store";
+      document.getElementById("storeSub").textContent = "Name your shop to get started. You can invite your staff after.";
+      list.innerHTML = "";
+    }
+  }
+  async function openStore(s) {
+    if (s.role === "stock") {                    // restocking staff have their own app
+      // not remembered: a login that sells in another store would never get back to the till
+      try { localStorage.removeItem(lastStoreKey()); } catch (e) {}
+      location.href = "restock/"; return;
+    }
+    store = s;
+    if (!isManager()) { try { localStorage.removeItem("inv.snap.products.v2." + s.id); } catch (e) {} }   // a manager's copy, with costs
+    try { localStorage.setItem(lastStoreKey(), s.id); } catch (e) {}
+    document.body.classList.remove("role-owner", "role-manager", "role-cashier");
+    document.body.classList.add("role-" + s.role);
+    document.getElementById("storeName").textContent = s.name;
+    document.getElementById("storeRole").textContent = s.role;
+    document.getElementById("switchStoreLink").style.display = "";
+    settings = loadSettings();
+    // switching stores: forget the previous store's data
+    state.products = []; state.history = []; state.held = []; state.sales = []; state.salesLoaded = false;
+    state.rangeCache = null; state.cart = []; state.payments = []; state.heldId = null;
+    state.drawers = []; state.shifts = []; state.cashLoaded = false; state.activeDrawerId = null;
+    state.suppliers = []; state.purchaseOrders = []; state.suppliersLoaded = false; state.posLoaded = false;
+    state.saleDiscount = 0; state.saleDiscountNote = ""; state.payTendered = ""; state.payReference = ""; state.editingId = null;
+    try { state.activeDrawerId = localStorage.getItem("inv.drawer." + s.id) || null; } catch (e) {}
     show("appScreen");
     setView(state.view);
     subscribeRealtime();
     await loadAll();
+  }
+  async function createStoreFromForm() {
+    var name = document.getElementById("newStoreName").value.trim();
+    var msg = document.getElementById("storeMsg");
+    if (!name) { msg.textContent = "Enter a store name."; msg.className = "auth-msg err"; return; }
+    var btn = document.getElementById("createStoreBtn"); btn.disabled = true;
+    var r = await sb.rpc("create_store", { p_name: name });
+    btn.disabled = false;
+    if (r.error) { msg.textContent = r.error.message; msg.className = "auth-msg err"; return; }
+    document.getElementById("newStoreName").value = "";
+    await loadMyStores();
+    var s = myStores.find(function (x) { return x.id === r.data; });
+    if (s) openStore(s); else renderStoreScreen();
+  }
+
+  /* ---------- team (owner / manager) ---------- */
+  function roleName(r) { return r === "stock" ? "restocking" : r; }
+  async function openTeam() {
+    document.getElementById("teamOverlay").classList.remove("hidden");
+    await renderTeam();
+  }
+  async function renderTeam() {
+    var body = document.getElementById("teamBody");
+    body.innerHTML = '<div class="empty" style="padding:24px">Loading…</div>';
+    var m = await sb.rpc("list_members", { p_store: store.id });
+    var inv = await sb.from("store_invites").select("*").eq("store_id", store.id)
+      .is("accepted_at", null).order("created_at", { ascending: false });
+    if (m.error) { body.innerHTML = '<div class="empty">Couldn\'t load the team: ' + esc(m.error.message) + '</div>'; return; }
+    var owner = store.role === "owner";
+    var html = '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Members</div>';
+    html += (m.data || []).map(function (u) {
+      var me = u.user_id === user.id;
+      var canRemove = !me && u.role !== "owner" && (owner || u.role === "cashier" || u.role === "stock");
+      var roleCtl = owner && !me && u.role !== "owner"
+        ? '<select data-team-role="' + esc(u.user_id) + '" class="toolbtn" style="font-size:12px;padding:5px 8px">' +
+            ['manager','cashier','stock'].map(function (r) { return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleName(r) + '</option>'; }).join("") +
+          '</select>'
+        : '<span class="meta">' + esc(roleName(u.role)) + '</span>';
+      return '<div class="team-row"><div class="who">' + esc(u.email) + (me ? ' <span class="meta">(you)</span>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center">' + roleCtl +
+        (canRemove ? '<button class="toolbtn" data-team-remove="' + esc(u.user_id) + '" style="font-size:12px;padding:5px 10px;color:var(--bad)">Remove</button>' : '') +
+        '</div></div>';
+    }).join("");
+    var pending = (inv.data || []);
+    if (pending.length) {
+      html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px">Invited — not joined yet</div>';
+      html += pending.map(function (i) {
+        return '<div class="team-row"><div class="who">' + esc(i.email) + ' <span class="meta">' + esc(roleName(i.role)) + '</span></div>' +
+          '<button class="toolbtn" data-team-cancel="' + esc(i.id) + '" style="font-size:12px;padding:5px 10px">Cancel invite</button></div>';
+      }).join("");
+    }
+    html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-top:18px;margin-bottom:8px">Invite someone</div>' +
+      '<input class="team-input" id="inviteEmail" type="email" placeholder="their@email.com" style="margin-bottom:8px" />' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<select id="inviteRole" class="team-input" style="flex:1;min-width:140px">' +
+          '<option value="cashier">Cashier — sells, opens/closes shifts</option>' +
+          '<option value="stock">Restocking — counts deliveries in, can\'t sell</option>' +
+          (owner ? '<option value="manager">Manager — also stock, prices, voids, reports</option>' : '') +
+        '</select>' +
+        '<button class="addbtn" id="inviteSend">Send invite</button></div>' +
+      '<div class="err" id="inviteErr" style="margin-top:8px"></div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:10px">They create a login with this exact email on this app, confirm it, and the store appears for them automatically.</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:8px">Restocking staff use their own app: <a href="restock/" target="_blank" style="color:var(--accent)">' + esc(new URL("restock/", location.href).href) + '</a></div>';
+    body.innerHTML = html;
+  }
+  async function teamClick(e) {
+    var b;
+    if (e.target.id === "inviteSend") {
+      var email = document.getElementById("inviteEmail").value.trim();
+      var role = document.getElementById("inviteRole").value;
+      var err = document.getElementById("inviteErr");
+      if (!email) { err.textContent = "Enter an email."; return; }
+      var r = await sb.rpc("invite_member", { p_store: store.id, p_email: email, p_role: role });
+      if (r.error) { err.textContent = r.error.message; return; }
+      toast("Invite saved for " + email);
+      return renderTeam();
+    }
+    if ((b = e.target.closest("[data-team-remove]"))) {
+      if (!confirm("Remove this person from " + store.name + "? Their past sales stay in your records.")) return;
+      var r2 = await sb.rpc("remove_member", { p_store: store.id, p_user: b.getAttribute("data-team-remove") });
+      if (r2.error) toast(r2.error.message);
+      return renderTeam();
+    }
+    if ((b = e.target.closest("[data-team-cancel]"))) {
+      var r3 = await sb.rpc("cancel_invite", { p_invite: b.getAttribute("data-team-cancel") });
+      if (r3.error) toast(r3.error.message);
+      return renderTeam();
+    }
+  }
+  async function teamChange(e) {
+    var uid = e.target.getAttribute("data-team-role");
+    if (!uid) return;
+    var r = await sb.rpc("set_member_role", { p_store: store.id, p_user: uid, p_role: e.target.value });
+    if (r.error) toast(r.error.message); else toast("Role updated");
+    renderTeam();
   }
 
   /* ---------- events ---------- */
@@ -2636,24 +3084,11 @@
     });
     // POS clicks
     document.getElementById("productGrid").addEventListener("click", function (e) {
+      if (e.target.id === "gridMore") { state.gridMax += GRID_STEP; renderProductGrid(); return; }
       var tile = e.target.closest(".product-tile");
       if (tile && !tile.disabled) addToCart(tile.getAttribute("data-pid"));
     });
     document.getElementById("cartContent").addEventListener("click", function (e) {
-      var payBtn = e.target.closest("[data-pay]");
-      if (payBtn) {
-        state.activePayMethod = payBtn.getAttribute("data-pay");
-        state.payTendered = "";
-        state.payReference = "";
-        renderCart();
-        return;
-      }
-      var payRemove = e.target.closest("[data-pay-remove]");
-      if (payRemove) {
-        removePayment(payRemove.getAttribute("data-pay-remove"));
-        return;
-      }
-      if (e.target.id === "completeSaleBtn") { completeSale(); return; }
       var btn = e.target.closest("[data-cact]");
       if (!btn) return;
       var act = btn.getAttribute("data-cact"), lid = btn.getAttribute("data-lid");
@@ -2661,6 +3096,35 @@
       else if (act === "dec") lineChange(lid, -1);
       else if (act === "rm") lineRemove(lid);
       else if (act === "disc") promptLineDiscount(lid);
+    });
+    // phone bar and payment
+    document.getElementById("barCart").addEventListener("click", function () { toggleCart(!document.body.classList.contains("cart-open")); });
+    document.getElementById("barPay").addEventListener("click", openPay);
+    var payOverlay = document.getElementById("payOverlay");
+    document.getElementById("payClose").addEventListener("click", closePay);
+    payOverlay.addEventListener("click", function (e) { if (e.target === payOverlay) closePay(); });
+    document.getElementById("payBody").addEventListener("click", function (e) {
+      if (state.completing) return;
+      var t = e.target.closest("button"); if (!t) return;
+      if (t.hasAttribute("data-pay")) {
+        state.activePayMethod = t.getAttribute("data-pay");
+        state.payTendered = ""; state.payReference = "";
+        renderPay();
+      } else if (t.hasAttribute("data-exact")) {
+        state.payTendered = r2(amountRemaining()).toFixed(2);
+        finishSale();
+      } else if (t.hasAttribute("data-quick")) {
+        state.payTendered = t.getAttribute("data-quick");
+        renderPay();
+      } else if (t.hasAttribute("data-pay-remove")) removePayment(t.getAttribute("data-pay-remove"));
+      else if (t.id === "addPaymentBtn") takePayment();
+      else if (t.id === "completeSaleBtn") finishSale();
+    });
+    // the menu on the selling screen closes after any choice or a tap elsewhere
+    var menuBtn = document.getElementById("menuBtn"), menu = document.getElementById("moreMenu");
+    document.addEventListener("click", function (e) {
+      var open = !!e.target.closest("#menuBtn") && !menu.classList.contains("open");
+      menu.classList.toggle("open", open); menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
     document.getElementById("cartClearBtn").addEventListener("click", function () {
       if (state.cart.length > 0 && !cartLocked() && confirm("Clear the cart?")) clearCart();
@@ -2714,6 +3178,8 @@
     document.getElementById("salesClose").addEventListener("click", function () { sOverlay.classList.add("hidden"); });
     sOverlay.addEventListener("click", function (e) { if (e.target === sOverlay) sOverlay.classList.add("hidden"); });
     document.getElementById("salesBody").addEventListener("click", function (e) {
+      var rv = e.target.closest("[data-reviewed]");
+      if (rv) { markReviewed(rv.getAttribute("data-reviewed")); return; }
       var row = e.target.closest(".sales-row");
       if (row) showReceiptFromSale(row.getAttribute("data-sale-id"));
     });
@@ -2730,6 +3196,7 @@
         rOverlay.classList.add("hidden");
         setOverlay.classList.add("hidden");
         heldOverlay.classList.add("hidden");
+        closePay(); menu.classList.remove("open");
         document.getElementById("suppliersOverlay").classList.add("hidden");
         document.getElementById("supplierFormOverlay").classList.add("hidden");
         document.getElementById("restockOverlay").classList.add("hidden");
@@ -2738,8 +3205,34 @@
       }
     });
     document.getElementById("signOutBtn").addEventListener("click", async function () {
+      var n = pendingCount();
+      if (n && !confirm(n + " offline sale" + (n > 1 ? "s have" : " has") + " not synced yet. They stay safe on this device and sync the next time " +
+        user.email + " signs in here. Sign out anyway?")) return;
       await sb.auth.signOut(); location.reload();
     });
+    // stores
+    document.getElementById("createStoreBtn").addEventListener("click", createStoreFromForm);
+    document.getElementById("newStoreName").addEventListener("keydown", function (e) { if (e.key === "Enter") createStoreFromForm(); });
+    document.getElementById("storeList").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-store]"); if (!b) return;
+      var s = myStores.find(function (x) { return x.id === b.getAttribute("data-store"); });
+      if (s) openStore(s);
+    });
+    document.getElementById("storeRecheck").addEventListener("click", async function () {
+      await loadMyStores();
+      if (myStores.length === 1 && !store) return openStore(myStores[0]);
+      renderStoreScreen(); toast(myStores.length ? "Stores updated" : "No invites found for " + user.email);
+    });
+    document.getElementById("storeSignOut").addEventListener("click", async function () { await sb.auth.signOut(); location.reload(); });
+    document.getElementById("switchStoreLink").addEventListener("click", function () {
+      if (state.cart.length && !confirm("Leave this store? The current cart will be cleared.")) return;
+      chooseStore(true);
+    });
+    document.getElementById("teamBtn").addEventListener("click", openTeam);
+    document.getElementById("teamClose").addEventListener("click", function () { document.getElementById("teamOverlay").classList.add("hidden"); });
+    document.getElementById("teamOverlay").addEventListener("click", function (e) { if (e.target.id === "teamOverlay") e.target.classList.add("hidden"); });
+    document.getElementById("teamBody").addEventListener("click", teamClick);
+    document.getElementById("teamBody").addEventListener("change", teamChange);
     // auth
     document.getElementById("authBtn").addEventListener("click", doAuth);
     document.getElementById("authPassword").addEventListener("keydown", function (e) {
@@ -2796,7 +3289,7 @@
 
   /* ---------- shop settings (localStorage) ---------- */
   var SETTINGS_KEY = "inv.settings.v1";
-  function loadSettings() {
+  var loadSettings = function () {
     try {
       return Object.assign({
         shopName: "", addr1: "", addr2: "", tin: "", footer: "Thank you!",
@@ -2807,8 +3300,24 @@
         autoPrint: true, openDrawer: false };
     }
   }
+  var HEADER_FIELDS = ["shopName", "addr1", "addr2", "tin", "footer"];
+  var _loadDeviceSettings = loadSettings;
+  loadSettings = function () {
+    var s = _loadDeviceSettings();
+    var shared = (store && store.settings) || {};
+    HEADER_FIELDS.forEach(function (k) { if (shared[k] != null) s[k] = shared[k]; });
+    if (!s.shopName && store) s.shopName = store.name;
+    return s;
+  };
   function saveSettings(s) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    if (!store || !isManager()) return;
+    var shared = Object.assign({}, store.settings || {});
+    HEADER_FIELDS.forEach(function (k) { shared[k] = s[k]; });
+    store.settings = shared;
+    sb.from("stores").update({ settings: shared }).eq("id", store.id).then(function (r) {
+      if (r.error) toast("Receipt header saved on this device only: " + r.error.message);
+    });
   }
   var settings = loadSettings();
 
@@ -2916,6 +3425,7 @@
       return;
     }
     if (state.view === "pos") {
+      document.getElementById("receiptOverlay").classList.add("hidden");     // the next customer has started
       addToCart(p.id);
       flashScan("Added: " + p.name, true);
     } else {
@@ -3013,8 +3523,16 @@
   }
 
   /* ---------- settings UI ---------- */
+  // some touch tills report a mouse as well, so any touch-capable pointer counts
+  function applyTouch() {
+    var t = localStorage.getItem("inv.touch") || "auto";
+    document.body.classList.toggle("touch", t === "on" || (t === "auto" && !!window.matchMedia && matchMedia("(any-pointer: coarse)").matches));
+  }
   function openSettings() {
     settings = loadSettings();
+    document.getElementById("setTouch").value = localStorage.getItem("inv.touch") || "auto";
+    document.getElementById("storeNameBox").style.display = store && store.role === "owner" ? "" : "none";
+    document.getElementById("setStoreName").value = store ? store.name : "";
     document.getElementById("setShopName").value = settings.shopName || "";
     document.getElementById("setAddr1").value = settings.addr1 || "";
     document.getElementById("setAddr2").value = settings.addr2 || "";
@@ -3024,7 +3542,20 @@
     document.getElementById("setOpenDrawer").checked = !!settings.openDrawer;
     document.getElementById("settingsOverlay").classList.remove("hidden");
   }
-  function saveSettingsForm() {
+  async function renameStore(name) {
+    var r = await sb.from("stores").update({ name: name }).eq("id", store.id).select("name").single();
+    if (r.error) { toast("Couldn't rename the store: " + r.error.message); return false; }
+    store.name = r.data.name;
+    document.getElementById("storeName").textContent = store.name;
+    try { localStorage.setItem(lastStoreKey() + ".cache", JSON.stringify(myStores)); } catch (e) {}
+    return true;
+  }
+  async function saveSettingsForm() {
+    var newName = document.getElementById("setStoreName").value.trim();
+    if (store && store.role === "owner" && newName !== store.name) {
+      if (!newName) { toast("The store needs a name."); return; }
+      if (!(await renameStore(newName))) return;
+    }
     settings = {
       shopName: document.getElementById("setShopName").value.trim(),
       addr1: document.getElementById("setAddr1").value.trim(),
@@ -3035,6 +3566,7 @@
       openDrawer: document.getElementById("setOpenDrawer").checked
     };
     saveSettings(settings);
+    localStorage.setItem("inv.touch", document.getElementById("setTouch").value); applyTouch();
     toast("Settings saved");
     document.getElementById("settingsOverlay").classList.add("hidden");
   }
@@ -3064,19 +3596,21 @@
 
   /* ---------- boot ---------- */
   async function boot() {
+    applyTouch();
     wireApp();
     var cfg = loadCfg();
     if (!cfg || !cfg.url || !cfg.key) {
       show("setupScreen"); return;
     }
     try {
-      sb = window.supabase.createClient(cfg.url, cfg.key);
+      sb = scopeClient(window.supabase.createClient(cfg.url, cfg.key));
     } catch (e) {
       show("setupScreen");
       document.getElementById("cfgMsg").textContent = "Invalid keys — try again.";
       return;
     }
     renderAuthMode();
+    if (cfg === BUILTIN_CFG) document.getElementById("resetCfgLink").textContent = "Use a different database (advanced)";
     var sess = await sb.auth.getSession();
     if (sess.data.session) {
       await onSignedIn(sess.data.session);
@@ -3115,7 +3649,38 @@
       .limit(100);
     if (res.error) { toast("Couldn't load purchase orders."); return; }
     state.purchaseOrders = res.data || [];
+    var rec = await sb.from("stock_receipts").select("*, stock_receipt_items(*)")
+      .order("needs_review", { ascending: false }).order("created_at", { ascending: false }).limit(20);
+    state.receipts = rec.error ? [] : (rec.data || []);
     state.posLoaded = true;
+  }
+
+  /* Deliveries counted in the restocking app: who, when, and what differs from the order. */
+  function receiptsHtml() {
+    if (!(state.receipts || []).length) return "";
+    return '<div class="po-sub">Counted by staff</div>' + state.receipts.map(function (r) {
+      var items = r.stock_receipt_items || [];
+      var diffs = items.filter(function (i) { return i.expected != null && i.expected !== i.received; });
+      var unknown = items.filter(function (i) { return !i.product_id && i.expected == null; });
+      var notes = diffs.map(function (i) {
+        var d = i.received - i.expected;
+        return esc(i.name) + ": " + i.received + " counted, " + i.expected + " ordered (" + (d > 0 ? "+" : "\u2212") + Math.abs(d) + ")";
+      }).concat(unknown.map(function (i) { return "Unknown barcode " + esc(i.sku) + " \u00d7" + i.received + " (not added to stock)"; }));
+      if (!r.po_id) notes.unshift("No purchase order to compare with: " +
+        items.filter(function (i) { return i.product_id; }).map(function (i) { return esc(i.name) + " +" + i.received; }).join(", "));
+      return '<div class="receipt-row' + (r.needs_review ? ' flagged' : '') + '" data-receipt="' + r.id + '">' +
+        '<div class="pn">' + esc(r.supplier_name || "Delivery without an order") + '</div>' +
+        '<div class="pm">' + fmtDate(r.created_at) + ' \u00b7 ' + esc(r.received_by || "unknown") + '</div>' +
+        (notes.length ? '<ul>' + notes.map(function (n) { return '<li>' + n + '</li>'; }).join("") + '</ul>' : '<div class="pm" style="color:var(--good)">Matches the order</div>') +
+        (r.note ? '<div class="pm">Note: ' + esc(r.note) + '</div>' : '') +
+        (r.needs_review ? '<button class="toolbtn" data-receipt-ok="' + r.id + '">Mark checked</button>' : '') + '</div>';
+    }).join("") + '<div class="po-sub">Purchase orders</div>';
+  }
+  async function markReceiptChecked(id) {
+    var r = await sb.rpc("mark_receipt_reviewed", { p_receipt: id });
+    if (r.error) { toast(r.error.message); return; }
+    state.receipts.forEach(function (x) { if (x.id === id) x.needs_review = false; });
+    renderPOList();
   }
 
   function findSupplier(id) {
@@ -3213,10 +3778,10 @@
     var b = document.getElementById("restockBody");
     if (!state.posLoaded) { b.innerHTML = '<div class="empty" style="padding:40px">Loading…</div>'; return; }
     if (state.purchaseOrders.length === 0) {
-      b.innerHTML = '<div class="empty" style="padding:48px"><div class="big">📋</div>' +
+      b.innerHTML = receiptsHtml() + '<div class="empty" style="padding:48px"><div class="big">📋</div>' +
         '<div>No purchase orders yet. Create one to receive stock from a supplier.</div></div>'; return;
     }
-    b.innerHTML = state.purchaseOrders.map(function (po) {
+    b.innerHTML = receiptsHtml() + state.purchaseOrders.map(function (po) {
       var sup = findSupplier(po.supplier_id);
       var supName = sup ? sup.name : (po.supplier_name || "Unknown supplier");
       var itemCount = (po.purchase_order_items || []).length;
@@ -3481,57 +4046,26 @@
         // so just skip unnamed lines
         errEl.textContent = "Each line must have a product selected or a name."; return;
       }
-      if (!(Number(l.qty) > 0)) { errEl.textContent = "All quantities must be > 0."; return; }
+      if (!(Number(l.qty) > 0) || !Number.isInteger(Number(l.qty))) { errEl.textContent = "Quantities must be whole numbers above 0."; return; }
     }
 
-    var sup = findSupplier(poFormSupplierId);
     var notes = (document.getElementById("po_notes") || {}).value || "";
     setSync("busy");
 
-    var poPayload = {
-      user_id: user.id,
-      supplier_id: poFormSupplierId,
-      supplier_name: sup ? sup.name : "",
-      status: "draft",
-      notes: notes.trim()
-    };
-
-    var poRes, poId;
-    if (editingPOId) {
-      // another device may have received it since this screen was opened
-      var cur = await sb.from("purchase_orders").select("status").eq("id", editingPOId).single();
-      if (cur.error || cur.data.status !== "draft") {
-        setSync(cur.error ? "off" : "ok");
-        errEl.textContent = cur.error ? "Not saved: couldn't check this order. Try again." : "Not saved: this purchase order was already received.";
-        return;
-      }
-      // delete old items, replace
-      await sb.from("purchase_order_items").delete().eq("po_id", editingPOId);
-      poRes = await sb.from("purchase_orders").update(poPayload).eq("id", editingPOId);
-      poId = editingPOId;
-    } else {
-      poRes = await sb.from("purchase_orders").insert(poPayload).select().single();
-      if (poRes.error) { setSync("off"); errEl.textContent = "Save failed: " + poRes.error.message; return; }
-      poId = poRes.data.id;
-    }
-
-    if (poRes.error && !editingPOId) { setSync("off"); errEl.textContent = "Save failed: " + poRes.error.message; return; }
-
+    // the order and all its lines are saved together, or not at all
     var lineItems = poFormLines.map(function (l) {
       var p = l.productId ? findProduct(l.productId) : null;
       return {
-        po_id: poId,
-        user_id: user.id,
         product_id: l.productId || null,
-        name: l.productId && p ? p.name : (l.name || "Custom"),
-        sku: l.productId && p ? (p.sku || "") : (l.sku || ""),
-        quantity_ordered: Number(l.qty),
+        name: p ? p.name : (l.name || "Custom"),
+        sku: p ? (p.sku || "") : (l.sku || ""),
+        quantity: Number(l.qty),
         unit_cost: Number(l.cost)
       };
     });
-
-    var lineRes = await sb.from("purchase_order_items").insert(lineItems);
-    if (lineRes.error) { setSync("off"); errEl.textContent = "Line items save failed: " + lineRes.error.message; return; }
+    var poRes = await sb.rpc("save_po", { p_store_id: store.id, p_po_id: editingPOId || null,
+      p_supplier_id: poFormSupplierId, p_notes: notes.trim(), p_lines: lineItems });
+    if (poRes.error) { setSync("off"); errEl.textContent = "Not saved: " + poRes.error.message; return; }
 
     setSync("ok");
     document.getElementById("poFormOverlay").classList.add("hidden");
@@ -3560,33 +4094,11 @@
     if (!confirm(msg)) return;
 
     setSync("busy");
-    // increment stock for each product line and log history
+    // all lines + the PO status change in one server transaction: all or nothing,
+    // and receiving the same PO twice is refused
     var errors = [];
-    for (var i = 0; i < inventoryLines.length; i++) {
-      var l = inventoryLines[i];
-      var qty = Number(l.quantity_ordered);
-      var cost = Number(l.unit_cost || 0);
-      var p = findProduct(l.product_id);
-      var newQty = p ? p.quantity + qty : qty;
-
-      var upRes = await sb.from("products")
-        .update({ quantity: newQty, cost_price: cost })
-        .eq("id", l.product_id)
-        .eq("user_id", user.id);
-      if (upRes.error) { errors.push(l.name); continue; }
-
-      await logEntry({
-        type: "add",
-        name: l.name,
-        detail: "Restocked +" + qty + " from " + supName + " @ " + money(cost),
-        delta: qty,
-        price_snapshot: p ? p.price : null,
-        cost_snapshot: cost
-      });
-    }
-
-    // mark PO received
-    await sb.from("purchase_orders").update({ status: "received" }).eq("id", poId);
+    var rcv = await sb.rpc("receive_po", { p_po_id: poId });
+    if (rcv.error) { setSync("off"); toast("Couldn't receive PO: " + rcv.error.message); return; }
 
     setSync("ok");
     document.getElementById("poDetailOverlay").classList.add("hidden");
@@ -3650,6 +4162,8 @@
     document.getElementById("restockClose").addEventListener("click", function () { rsOverlay.classList.add("hidden"); });
     rsOverlay.addEventListener("click", function (e) { if (e.target === rsOverlay) rsOverlay.classList.add("hidden"); });
     document.getElementById("restockBody").addEventListener("click", function (e) {
+      var okBtn = e.target.closest("[data-receipt-ok]");
+      if (okBtn) { markReceiptChecked(okBtn.getAttribute("data-receipt-ok")); return; }
       var row = e.target.closest(".po-row");
       if (row) showPODetail(row.getAttribute("data-po-id"));
     });
@@ -3799,8 +4313,8 @@
           '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--bad)">-' + money(totalDisc) + '</span></div>' +
         '<div class="zr-row"><span>Net Sales</span>' +
           '<span style="font-family:\'Spline Sans Mono\',monospace">' + money(netSales) + '</span></div>' +
-        '<div class="zr-row"><span>Est. Gross Profit</span>' +
-          '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--good)">' + money(grossProfit) + '</span></div>' +
+        (isManager() ? '<div class="zr-row"><span>Est. Gross Profit</span>' +
+          '<span style="font-family:\'Spline Sans Mono\',monospace;color:var(--good)">' + money(grossProfit) + '</span></div>' : '') +
       '</div>' +
 
       '<div class="zr-section">' +
@@ -3842,14 +4356,14 @@
       "Gross Sales:    " + money(total),
       "Discounts:     -" + money(disc),
       "Net Sales:      " + money(net),
-      "Est. Profit:    " + money(profit),
+      isManager() ? "Est. Profit:    " + money(profit) : null,
       "",
       "Transactions:   " + txCount,
       "Items Sold:     " + items,
       "Voided:         " + voidCount + (voidCount ? " (" + money(voidTotal) + ")" : ""),
       "",
       "-- Payment Breakdown --"
-    ];
+    ].filter(function (l) { return l !== null; });
     Object.keys(pmMap).forEach(function (k) { lines.push(k + ": " + money(pmMap[k])); });
     if (state.zrCashLines && state.zrCashLines.length) {
       lines.push("", "-- Cash Drawers --");
@@ -4161,33 +4675,9 @@
     if (!confirm("Void this sale?\n\nThis will restore stock for each item and mark the sale as voided. This cannot be undone.")) return;
 
     setSync("busy");
-    // restore stock for each line item
+    // stock return + void status in one server transaction (all or nothing)
     var errors = [];
-    var items = sale.sale_items || [];
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i];
-      if (!item.product_id) continue;
-      var p = findProduct(item.product_id);
-      var restoredQty = (p ? p.quantity : 0) + Number(item.quantity || 0);
-      var upRes = await sb.from("products")
-        .update({ quantity: restoredQty })
-        .eq("id", item.product_id)
-        .eq("user_id", user.id);
-      if (upRes.error) { errors.push(item.name || item.product_id); continue; }
-
-      // log history entry for void
-      await logEntry({
-        type: "void",
-        name: item.name || "Unknown",
-        detail: "Void of sale " + saleId.slice(0, 8) + "… · +" + Number(item.quantity) + " returned",
-        delta: Number(item.quantity || 0),
-        price_snapshot: item.unit_price,
-        cost_snapshot: item.unit_cost
-      });
-    }
-
-    // mark sale as void
-    var voidRes = await sb.from("sales").update({ status: "void" }).eq("id", saleId);
+    var voidRes = await sb.rpc("void_sale", { p_sale_id: saleId });
     if (voidRes.error) {
       setSync("off");
       toast("Could not mark sale as voided: " + voidRes.error.message);
@@ -4711,7 +5201,7 @@
       if (r.error) { setSync("off"); toast("Couldn't add drawer: " + r.error.message); return; }
       setSync("ok");
       state.activeDrawerId = r.data.id;
-      try { localStorage.setItem("inv.drawer", r.data.id); } catch (e) {}
+      try { localStorage.setItem("inv.drawer." + store.id, r.data.id); } catch (e) {}
       state.cashView = "main";
       await loadCash(); renderCash(); toast("Drawer added");
       return;
@@ -4775,7 +5265,8 @@
         status: "closed", closed_at: new Date().toISOString(),
         expected_cash: +fg.expected.toFixed(2), counted_cash: +counted.toFixed(2),
         variance: variance, close_note: note
-      }).eq("id", sh2.id).eq("status", "open");
+      }).eq("id", sh2.id).eq("status", "open").select().single();
+      if (!rc.error) variance = Number(rc.data.variance);
       if (rc.error) { setSync("off"); cashErr("Couldn't close: " + rc.error.message); return; }
       setSync("ok");
       state.cashView = "main";
@@ -4868,7 +5359,8 @@
   // with the same key); neither -> the server rejected it (e.g. product deleted)
   async function trySendSale(entry, fromQueue) {
     if (navigator.onLine === false) return { retry: true, message: "offline" };
-    var res = await withTimeout(sb.rpc("record_sale_v2", {
+    var res = await withTimeout(sb.rpc("record_sale_v3", {
+      p_store_id: entry.storeId || store.id,
       p_items: entry.items, p_payments: entry.payments,
       p_discount: entry.discount, p_discount_note: entry.discountNote, p_note: "",
       p_client_key: entry.key, p_shift_id: entry.shiftId,
@@ -4890,7 +5382,7 @@
   }
   // stock shown on screen = server stock minus sales still waiting to sync
   function applyPendingToProducts() {
-    var q = qRead();
+    var q = qRead().filter(function (e) { return !e.storeId || (store && e.storeId === store.id); });
     if (!q.length) return false;
     q.forEach(applyLocalStock);
     return true;
@@ -4911,7 +5403,7 @@
         if (out.ok) {
           queueRemove(e.key);
           synced++;
-          if (e.heldId) await finishHeld(e.heldId);
+          if (e.heldId) await finishHeld(e.heldId, e.storeId || store.id);
         } else if (out.retry) {
           queueUpdate(e.key, { tries: (e.tries || 0) + 1, lastError: out.message });
           break;                                   // keep the order; try again later
@@ -4985,7 +5477,7 @@
   }
 
   /* ---- last-known data so the till still opens without a connection ---- */
-  function snapKey(n) { return "inv.snap." + n + ".v1." + (user ? user.id : "anon"); }
+  function snapKey(n) { return "inv.snap." + n + ".v2." + (store ? store.id + (isManager() ? "" : ".staff") : "none"); }
   function snapSave(n, obj) { try { localStorage.setItem(snapKey(n), JSON.stringify(obj)); } catch (e) {} }
   function snapLoad(n) { try { return JSON.parse(localStorage.getItem(snapKey(n)) || "null"); } catch (e) { return null; } }
 
@@ -5069,7 +5561,7 @@
     document.getElementById("cashBody").addEventListener("change", function (e) {
       if (e.target.id === "cashDrawerSel") {
         state.activeDrawerId = e.target.value;
-        try { localStorage.setItem("inv.drawer", e.target.value); } catch (er) {}
+        try { localStorage.setItem("inv.drawer." + store.id, e.target.value); } catch (er) {}
         state.cashView = "main";
         updateCashBtn(); renderCash();
       }
